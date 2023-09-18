@@ -40,7 +40,7 @@ configMaps:
       config.yml: |
         interface_name: [n3, n6]
         api_address: :8080
-        pfcp_address: :8805
+        pfcp_address: 10.100.50.241:8805
         metrics_address: :9090
         n3_address: 10.100.50.233
 
@@ -54,7 +54,7 @@ volumes:
       path: /sys
   - name: config
     configMap:
-      name: edgecomllc-eupf-universal-chart-config
+      name: edgecomllc-eupf-config
 
 volumeMounts:
   - name: sys
