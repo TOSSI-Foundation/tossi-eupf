@@ -179,6 +179,53 @@ func HandlePfcpAssociationUpdateRequest(conn *PfcpConnection, msg message.Messag
 	return asres, nil
 }
 
+// HandlePfcpAssociationReleaseRequest implements the PFCP Association Release
+// procedure (TS 29.244 6.2.8). On a valid request it tears down the association
+// and every session under it, then replies with a successful cause.
+func HandlePfcpAssociationReleaseRequest(conn *PfcpConnection, msg message.Message, addr string) (message.Message, error) {
+	arreq := msg.(*message.AssociationReleaseRequest)
+	log.Info().Msgf("Got Association Release Request from: %s", addr)
+	if arreq.NodeID == nil {
+		log.Warn().Msgf("Got Association Release Request without NodeID from: %s", addr)
+		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEMissing)).Inc()
+		return message.NewAssociationReleaseResponse(arreq.SequenceNumber,
+			newIeNodeID(conn.nodeId),
+			ie.NewCause(ie.CauseMandatoryIEMissing),
+		), nil
+	}
+	remoteNodeID, err := arreq.NodeID.NodeID()
+	if err != nil {
+		log.Warn().Msgf("Got Association Release Request with invalid NodeID from: %s", addr)
+		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEIncorrect)).Inc()
+		return message.NewAssociationReleaseResponse(arreq.SequenceNumber,
+			newIeNodeID(conn.nodeId),
+			ie.NewCause(ie.CauseMandatoryIEIncorrect),
+		), nil
+	}
+
+	conn.associationMutex.Lock()
+	defer conn.associationMutex.Unlock()
+	if _, ok := conn.NodeAssociations[addr]; !ok {
+		log.Warn().Msgf("Association with NodeID: %s and address: %s doesn't exist", remoteNodeID, addr)
+		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseNoEstablishedPFCPAssociation)).Inc()
+		return message.NewAssociationReleaseResponse(arreq.SequenceNumber,
+			newIeNodeID(conn.nodeId),
+			ie.NewCause(ie.CauseNoEstablishedPFCPAssociation),
+		), nil
+	}
+
+	// Release: delete the association and all of its sessions (reuses the prune path).
+	conn.DeleteAssociation(addr)
+	log.Info().Msgf("Released association with NodeID: %s (address: %s)", remoteNodeID, addr)
+
+	arres := message.NewAssociationReleaseResponse(arreq.SequenceNumber,
+		newIeNodeID(conn.nodeId),             // its Node ID
+		ie.NewCause(ie.CauseRequestAccepted), // a successful cause
+	)
+	PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseRequestAccepted)).Inc()
+	return arres, nil
+}
+
 func newIeNodeID(nodeID string) *ie.IE {
 	ip := net.ParseIP(nodeID)
 	if ip != nil {

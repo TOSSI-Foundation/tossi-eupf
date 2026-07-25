@@ -27,6 +27,7 @@ var pfcpHandlers = PfcpHandlerMap{
 	message.MsgTypeAssociationSetupRequest:     HandlePfcpAssociationSetupRequest,
 	message.MsgTypeAssociationSetupResponse:    HandlePfcpAssociationSetupResponse,
 	message.MsgTypeAssociationUpdateRequest:    HandlePfcpAssociationUpdateRequest,
+	message.MsgTypeAssociationReleaseRequest:   HandlePfcpAssociationReleaseRequest,
 	message.MsgTypeSessionEstablishmentRequest: HandlePfcpSessionEstablishmentRequest,
 	message.MsgTypeSessionDeletionRequest:      HandlePfcpSessionDeletionRequest,
 	message.MsgTypeSessionModificationRequest:  HandlePfcpSessionModificationRequest,
