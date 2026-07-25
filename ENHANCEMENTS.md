@@ -49,7 +49,7 @@ All on branch **`main`**.
 | 5 | GTP-U path monitoring (RTT/loss/state + `/api/v1/gtp_paths`) | `fe6b461` | ✅ done | live: gNB auto-added, state=up, 37 echoes 0 lost |
 | 6 | PFD Management (app-id → flow descriptions + `/api/v1/pfds`) | `fe6b461` | ✅ done | unit test + live endpoint |
 | 7 | PFD datapath enforcement (PDR app-id → SDF filter) | _this commit_ | ✅ done | unit test + live datapath (0% loss regression) |
-| 8 | URR time threshold + Duration Measurement (TIMTH) | _next commit_ | ✅ done | unit test (TIMTH report on wire) + live datapath |
+| 8 | URR time threshold + Duration Measurement (TIMTH) | _this commit_ | ✅ done | unit test (TIMTH report on wire) + live datapath |
 | 9 | End Marker sending | _planned_ | ⏳ | — |
 
 **With 1–4 done, eUPF supports the full URR lifecycle: measure (bytes+packets) →
@@ -211,6 +211,35 @@ this covers the 5-tuple flow-description form, which is what SD-Core provisions.
 **Verification:**
 - `go test ./cmd/core -run TestPFDDatapathEnforcement -v` → **PASS** (app-id → SDF filter; unknown → nil).
 - Built + deployed live on RKE2; UE `ping 8.8.8.8` = **0% loss** (regression — resolution path installed, forwarding intact).
+
+## 8. URR time threshold + Duration Measurement (TIMTH)
+
+**What:** URRs now honour a **Time Threshold** (report after N seconds of the URR being installed) and
+every Usage Report carries a **Duration Measurement** (elapsed wall-clock since install). When a
+URR's time threshold elapses, the Go reporter emits a PFCP **Session Report Request** with the TIMTH
+trigger + Duration Measurement, once per threshold. This complements the volume threshold/quota
+(features 3+4) so eUPF reports on **both** volume and time triggers.
+
+**Why:** Time-based reporting is the other half of usage reporting (validity time / periodic
+time-based charging). Upstream eUPF measured neither time nor duration; volume-only URR is
+incomplete for charging models keyed on session time.
+
+**Design note:** time is tracked in Go (wall-clock from `StartTime` set at URR install), not in the
+eBPF datapath — the fast path has no timers, and duration is a control-plane concept. The existing
+1-second URR poller (feature 3) scans for elapsed time thresholds each tick.
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `cmd/core/session.go` | `SUrrInfo` += `StartTime` (set to `time.Now()` in `NewUrr`), `TimeThresholdSec`, `TimeReported`; new `SetUrrTimeThreshold(id, sec)`. |
+| `cmd/core/pfcp_session_handlers.go` | On Create URR (establishment + modification), parse the **Time Threshold** IE (`urr.TimeThreshold()`) and record it via `SetUrrTimeThreshold`. |
+| `cmd/core/urr_report.go` | `emitUsageReport()` now always adds a **Duration Measurement** IE (elapsed since `StartTime`); `sendUrrVolumeReport` (renamed from `sendUrrReport`) computes duration; **new** `sendUrrTimeReports()` scans sessions for elapsed time thresholds and fires a TIMTH report once each; `StartUrrReporter` calls it every tick. |
+| `cmd/core/urr_report_test.go` | Renamed `sendUrrReport`→`sendUrrVolumeReport`; **new** `TestUrrTimeReport` — URR installed 5s ago with a 1s threshold → asserts a TIMTH `SessionReportRequest` with a Duration Measurement IE, and that a second poll does **not** re-report. |
+
+**Verification:**
+- `go test ./cmd/core -run 'TestUrrTimeReport|TestUrrReportSend' -v` → **PASS** — TIMTH report captured on the wire with Duration Measurement present; fires exactly once.
+- Built + deployed live on RKE2; UE `ping 8.8.8.8` = **0% loss** (regression).
 
 ## Roadmap (next, in order)
 9. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).

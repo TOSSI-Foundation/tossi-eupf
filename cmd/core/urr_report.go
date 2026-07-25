@@ -12,13 +12,20 @@ import (
 
 const urrReportPollInterval = 1 * time.Second
 
-// StartUrrReporter starts a goroutine that polls the URR map for threshold/quota
-// flags set by the datapath (fast path only bumps counters and sets a flag), and
-// for each newly-reached URR sends a PFCP Session Report Request (Usage Report) to
-// the owning SMF. Threshold -> VOLTH trigger; quota -> VOLQU trigger (the datapath
-// also drops traffic once the quota flag is set — see urr_quota_exhausted()).
+// Usage Report Trigger octets (TS 29.244 8.2.41).
+var (
+	trigVOLTH = []uint8{0x02, 0x00, 0x00} // octet5 bit2 - Volume Threshold
+	trigTIMTH = []uint8{0x04, 0x00, 0x00} // octet5 bit3 - Time Threshold
+	trigVOLQU = []uint8{0x00, 0x01, 0x00} // octet6 bit1 - Volume Quota
+)
+
+// StartUrrReporter polls the URR state and sends PFCP Session Report Requests:
+//   - volume threshold/quota flags set by the eBPF datapath (VOLTH / VOLQU), and
+//   - time thresholds tracked in Go (TIMTH).
+// Every report carries a Volume Measurement (bytes + packets) and a Duration
+// Measurement (elapsed since the URR was installed).
 func (conn *PfcpConnection) StartUrrReporter(bpf *ebpf.BpfObjects) {
-	reported := map[uint32]uint32{} // global URR id -> flag bits already reported
+	reported := map[uint32]uint32{} // global URR id -> volume flag bits already reported
 	go func() {
 		ticker := time.NewTicker(urrReportPollInterval)
 		defer ticker.Stop()
@@ -27,6 +34,11 @@ func (conn *PfcpConnection) StartUrrReporter(bpf *ebpf.BpfObjects) {
 			if err != nil {
 				continue
 			}
+			byID := make(map[uint32]ebpf.UrrMapElement, len(elements))
+			for _, e := range elements {
+				byID[e.Id] = e
+			}
+			// volume threshold/quota (flags from the datapath)
 			for _, e := range elements {
 				if e.Flags == 0 {
 					continue
@@ -35,25 +47,53 @@ func (conn *PfcpConnection) StartUrrReporter(bpf *ebpf.BpfObjects) {
 				if newBits == 0 {
 					continue
 				}
-				if conn.sendUrrReport(e, newBits) {
+				if conn.sendUrrVolumeReport(e, newBits) {
 					reported[e.Id] |= newBits
 				}
 			}
+			// time thresholds (wall-clock, Go-side)
+			conn.sendUrrTimeReports(byID)
 		}
 	}()
-	log.Info().Msg("URR reporter started (threshold/quota -> Session Report Request)")
+	log.Info().Msg("URR reporter started (volume threshold/quota + time threshold -> Session Report Request)")
 }
 
-// sendUrrReport locates the session/peer that owns the global URR id and sends a
-// Session Report Request with a Usage Report. Returns true on send.
-func (conn *PfcpConnection) sendUrrReport(e ebpf.UrrMapElement, newBits uint32) bool {
+// emitUsageReport builds and sends a Session Report Request with one Usage Report
+// (URR ID, UR-SEQN, trigger, Volume Measurement incl. packets, Duration Measurement).
+func (conn *PfcpConnection) emitUsageReport(peerAddr string, remoteSEID uint64, seq, localUrrID, seqn uint32,
+	trigger []uint8, e ebpf.UrrMapElement, dur time.Duration) bool {
+	totalVol := e.UplinkVolume + e.DownlinkVolume
+	totalPkts := e.UplinkPackets + e.DownlinkPackets
+	volMeas := ie.NewVolumeMeasurement(0x3F, totalVol, e.UplinkVolume, e.DownlinkVolume,
+		totalPkts, e.UplinkPackets, e.DownlinkPackets) // TOVOL|ULVOL|DLVOL|TONOP|ULNOP|DLNOP
+
+	usageReport := ie.NewUsageReportWithinSessionReportRequest(
+		ie.NewURRID(localUrrID),
+		ie.NewURSEQN(seqn),
+		ie.NewUsageReportTrigger(trigger...),
+		volMeas,
+		ie.NewDurationMeasurement(dur),
+	)
+	report := message.NewSessionReportRequest(0, 0, remoteSEID, seq, 0,
+		ie.NewReportType(0, 0, 1, 0), // USAR
+		usageReport,
+	)
+	udpAddr := &net.UDPAddr{IP: net.ParseIP(peerAddr), Port: 8805}
+	if err := conn.SendMessage(report, udpAddr); err != nil {
+		log.Warn().Msgf("URR report: send to %s failed: %s", peerAddr, err)
+		return false
+	}
+	return true
+}
+
+// sendUrrVolumeReport reports a volume threshold/quota crossing for a global URR id.
+func (conn *PfcpConnection) sendUrrVolumeReport(e ebpf.UrrMapElement, newBits uint32) bool {
 	conn.associationMutex.Lock()
 	var (
 		peerAddr   string
 		remoteSEID uint64
-		localUrrID uint32
-		seq        uint32
-		seqn       uint32
+		localUrrID, seq, seqn uint32
+		dur        time.Duration
 		found      bool
 	)
 	for addr, assoc := range conn.NodeAssociations {
@@ -62,11 +102,10 @@ func (conn *PfcpConnection) sendUrrReport(e ebpf.UrrMapElement, newBits uint32) 
 				if surr.GlobalId != e.Id {
 					continue
 				}
-				peerAddr = addr
-				remoteSEID = sess.RemoteSEID
-				localUrrID = uid
+				peerAddr, remoteSEID, localUrrID = addr, sess.RemoteSEID, uid
 				surr.ReportSeqNumber++
 				seqn = surr.ReportSeqNumber
+				dur = time.Since(surr.StartTime)
 				sess.URRs[uid] = surr
 				seq = assoc.NewSequenceID()
 				found = true
@@ -85,43 +124,54 @@ func (conn *PfcpConnection) sendUrrReport(e ebpf.UrrMapElement, newBits uint32) 
 		return false
 	}
 
-	// Usage Report Trigger: quota -> VOLQU (octet 6 bit 1); else threshold -> VOLTH (octet 5 bit 2).
-	var trigger []uint8
-	quota := newBits&ebpf.UrrFlagQuotaReached != 0
-	if quota {
-		trigger = []uint8{0x00, 0x01, 0x00}
-	} else {
-		trigger = []uint8{0x02, 0x00, 0x00}
+	trigger := trigVOLTH
+	kind := "threshold(VOLTH)"
+	if newBits&ebpf.UrrFlagQuotaReached != 0 {
+		trigger, kind = trigVOLQU, "quota(VOLQU)"
 	}
-
-	totalVol := e.UplinkVolume + e.DownlinkVolume
-	totalPkts := e.UplinkPackets + e.DownlinkPackets
-	// VolumeMeasurement flags: TOVOL|ULVOL|DLVOL|TONOP|ULNOP|DLNOP = 0x3F
-	volMeas := ie.NewVolumeMeasurement(0x3F, totalVol, e.UplinkVolume, e.DownlinkVolume,
-		totalPkts, e.UplinkPackets, e.DownlinkPackets)
-
-	usageReport := ie.NewUsageReportWithinSessionReportRequest(
-		ie.NewURRID(localUrrID),
-		ie.NewURSEQN(seqn),
-		ie.NewUsageReportTrigger(trigger...),
-		volMeas,
-	)
-
-	report := message.NewSessionReportRequest(0, 0, remoteSEID, seq, 0,
-		ie.NewReportType(0, 0, 1, 0), // USAR: Usage Report
-		usageReport,
-	)
-
-	udpAddr := &net.UDPAddr{IP: net.ParseIP(peerAddr), Port: 8805}
-	if err := conn.SendMessage(report, udpAddr); err != nil {
-		log.Warn().Msgf("URR report: failed to send Session Report Request to %s: %s", peerAddr, err)
+	if !conn.emitUsageReport(peerAddr, remoteSEID, seq, localUrrID, seqn, trigger, e, dur) {
 		return false
 	}
-	kind := "threshold(VOLTH)"
-	if quota {
-		kind = "quota(VOLQU)"
-	}
-	log.Info().Msgf("URR report sent: %s urr=%d seid=%d vol=%d pkts=%d -> %s",
-		kind, localUrrID, remoteSEID, totalVol, totalPkts, peerAddr)
+	log.Info().Msgf("URR report sent: %s urr=%d seid=%d vol=%d pkts=%d dur=%s -> %s",
+		kind, localUrrID, remoteSEID, e.UplinkVolume+e.DownlinkVolume, e.UplinkPackets+e.DownlinkPackets, dur, peerAddr)
 	return true
+}
+
+// sendUrrTimeReports scans sessions for URRs whose time threshold has elapsed and
+// sends a TIMTH Session Report (once per threshold).
+func (conn *PfcpConnection) sendUrrTimeReports(byID map[uint32]ebpf.UrrMapElement) {
+	type job struct {
+		addr       string
+		remoteSEID uint64
+		localUrrID, globalID, seq, seqn uint32
+		dur        time.Duration
+	}
+	var jobs []job
+
+	conn.associationMutex.Lock()
+	for addr, assoc := range conn.NodeAssociations {
+		for _, sess := range assoc.Sessions {
+			for uid, surr := range sess.URRs {
+				if surr.TimeThresholdSec == 0 || surr.TimeReported {
+					continue
+				}
+				if time.Since(surr.StartTime) < time.Duration(surr.TimeThresholdSec)*time.Second {
+					continue
+				}
+				surr.TimeReported = true
+				surr.ReportSeqNumber++
+				jobs = append(jobs, job{addr, sess.RemoteSEID, uid, surr.GlobalId,
+					assoc.NewSequenceID(), surr.ReportSeqNumber, time.Since(surr.StartTime)})
+				sess.URRs[uid] = surr
+			}
+		}
+	}
+	conn.associationMutex.Unlock()
+
+	for _, j := range jobs {
+		if conn.emitUsageReport(j.addr, j.remoteSEID, j.seq, j.localUrrID, j.seqn, trigTIMTH, byID[j.globalID], j.dur) {
+			log.Info().Msgf("URR report sent: time(TIMTH) urr=%d seid=%d dur=%s -> %s",
+				j.localUrrID, j.remoteSEID, j.dur, j.addr)
+		}
+	}
 }

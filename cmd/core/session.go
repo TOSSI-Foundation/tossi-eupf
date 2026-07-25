@@ -2,6 +2,7 @@ package core
 
 import (
 	"net"
+	"time"
 
 	"github.com/edgecomllc/eupf/cmd/ebpf"
 )
@@ -46,9 +47,12 @@ type SQerInfo struct {
 }
 
 type SUrrInfo struct {
-	UrrInfo         ebpf.UrrInfo
-	GlobalId        uint32
-	ReportSeqNumber uint32
+	UrrInfo          ebpf.UrrInfo
+	GlobalId         uint32
+	ReportSeqNumber  uint32
+	StartTime        time.Time // when the URR was installed (for Duration Measurement)
+	TimeThresholdSec uint32    // report when elapsed reaches this (0 = disabled)
+	TimeReported     bool      // time threshold already reported
 }
 
 func (s *Session) NewFar(id uint32, internalId uint32, farInfo ebpf.FarInfo) {
@@ -99,9 +103,17 @@ func (s *Session) RemoveQer(id uint32) SQerInfo {
 
 func (s *Session) NewUrr(id uint32, internalId uint32, urrInfo ebpf.UrrInfo) {
 	s.URRs[id] = SUrrInfo{
-		UrrInfo:  urrInfo,
-		GlobalId: internalId,
+		UrrInfo:   urrInfo,
+		GlobalId:  internalId,
+		StartTime: time.Now(),
 	}
+}
+
+// SetUrrTimeThreshold records a URR's time reporting threshold (seconds).
+func (s *Session) SetUrrTimeThreshold(id uint32, sec uint32) {
+	su := s.URRs[id]
+	su.TimeThresholdSec = sec
+	s.URRs[id] = su
 }
 
 func (s *Session) UpdateUrr(id uint32, urrInfo ebpf.UrrInfo) {

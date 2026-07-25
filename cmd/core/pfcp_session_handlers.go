@@ -88,6 +88,10 @@ func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Mes
 			log.Info().Msgf("Saving URR info to session: %d, %+v", urrId, urrInfo)
 			if internalId, err := mapOperations.NewUrr(urrInfo); err == nil {
 				session.NewUrr(urrId, internalId, urrInfo)
+				// Time Threshold -> report on elapsed duration (handled in Go, wall-clock).
+				if td, err := urr.TimeThreshold(); err == nil && td > 0 {
+					session.SetUrrTimeThreshold(urrId, uint32(td.Seconds()))
+				}
 			} else {
 				log.Error().Err(err).Msg("Can't put URR")
 				return err
@@ -358,6 +362,10 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 			log.Info().Msgf("Saving URR info to session: %d, %+v", urrId, urrInfo)
 			if internalId, err := mapOperations.NewUrr(urrInfo); err == nil {
 				session.NewUrr(urrId, internalId, urrInfo)
+				// Time Threshold -> report on elapsed duration (handled in Go, wall-clock).
+				if td, err := urr.TimeThreshold(); err == nil && td > 0 {
+					session.SetUrrTimeThreshold(urrId, uint32(td.Seconds()))
+				}
 			} else {
 				log.Error().Err(err).Msg("Can't put URR")
 				return err
