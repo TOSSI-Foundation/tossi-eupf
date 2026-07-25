@@ -221,10 +221,12 @@ func (bpfObjects *BpfObjects) DeleteQer(internalId uint32) error {
 	return bpfObjects.QerMap.Update(internalId, unsafe.Pointer(&QerInfo{}), ebpf.UpdateExist)
 }
 
-// TODO: add required fields and implement methods
+// UrrInfo mirrors struct urr_info in cmd/ebpf/xdp/urr.h (same field order and sizes).
 type UrrInfo struct {
-	UplinkVolume   uint64
-	DownlinkVolume uint64
+	UplinkVolume    uint64
+	DownlinkVolume  uint64
+	UplinkPackets   uint64
+	DownlinkPackets uint64
 }
 
 func (bpfObjects *BpfObjects) NewUrr(urrInfo UrrInfo) (uint32, error) {

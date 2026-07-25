@@ -25,6 +25,8 @@
 struct urr_info {
     __u64 ul;
     __u64 dl;
+    __u64 ul_pkts;
+    __u64 dl_pkts;
 };
 
 
@@ -40,10 +42,17 @@ struct
 
 static __always_inline void update_urr(__u32 urr_id, __u64 uplink_bytes, __u64 downlink_bytes)
 {
-    struct urr_info *urr = bpf_map_lookup_elem(&urr_map, &urr_id);  
+    struct urr_info *urr = bpf_map_lookup_elem(&urr_map, &urr_id);
     if (urr) {
         urr->ul += uplink_bytes;
         urr->dl += downlink_bytes;
-        upf_printk("upf: urr:%u uplink:%u downlink:%u", urr_id, urr->ul, urr->dl);    
+        /* Count packets as well as bytes (TS 29.244 Measurement of Number of Packets).
+         * update_urr() is called once per forwarded packet with the size in exactly one
+         * direction, so a non-zero byte count marks one packet in that direction. */
+        if (uplink_bytes)
+            urr->ul_pkts += 1;
+        if (downlink_bytes)
+            urr->dl_pkts += 1;
+        upf_printk("upf: urr:%u uplink:%u downlink:%u", urr_id, urr->ul, urr->dl);
     }
 }
