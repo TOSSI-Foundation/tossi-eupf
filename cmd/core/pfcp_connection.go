@@ -28,6 +28,7 @@ var pfcpHandlers = PfcpHandlerMap{
 	message.MsgTypeAssociationSetupResponse:    HandlePfcpAssociationSetupResponse,
 	message.MsgTypeAssociationUpdateRequest:    HandlePfcpAssociationUpdateRequest,
 	message.MsgTypeAssociationReleaseRequest:   HandlePfcpAssociationReleaseRequest,
+	message.MsgTypePFDManagementRequest:        HandlePfcpPFDManagementRequest,
 	message.MsgTypeSessionEstablishmentRequest: HandlePfcpSessionEstablishmentRequest,
 	message.MsgTypeSessionDeletionRequest:      HandlePfcpSessionDeletionRequest,
 	message.MsgTypeSessionModificationRequest:  HandlePfcpSessionModificationRequest,
@@ -48,6 +49,8 @@ type PfcpConnection struct {
 	ResourceManager   *service.ResourceManager
 	heartbeatFailedC  chan string
 	nodes             []AssociationConnector
+	appPFDs           map[string]AppPFD // application PFDs from PFD Management (app-id -> flow descs)
+	appPFDsMutex      sync.Mutex
 }
 
 func (connection *PfcpConnection) GetAssociation(assocAddr string) *NodeAssociation {
@@ -82,6 +85,7 @@ func NewPfcpConnection(addr string, nodeId string, n3Ip string, n9Ip string, map
 
 	featuresOctets := []uint8{0, 0, 0}
 	featuresOctets[1] = setBit(featuresOctets[1], 0)
+	featuresOctets[0] = setBit(featuresOctets[0], 5) // PFDM: PFD Management procedure supported (octet 5 bit 6)
 	if config.Conf.FeatureFTUP {
 		featuresOctets[0] = setBit(featuresOctets[0], 4)
 	}
@@ -104,6 +108,7 @@ func NewPfcpConnection(addr string, nodeId string, n3Ip string, n9Ip string, map
 		ResourceManager:   resourceManager,
 		heartbeatFailedC:  make(chan string),
 		nodes:             []AssociationConnector{},
+		appPFDs:           map[string]AppPFD{},
 	}, nil
 }
 

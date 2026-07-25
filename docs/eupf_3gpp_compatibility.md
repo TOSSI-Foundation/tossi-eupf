@@ -11,7 +11,7 @@ eUPF implements 5G UPF functions according to 3GPP TS 129 244 version 16.4.0 Rel
 |Heartbeat             | `Y` | TS 129 244: 6.2.2 Heartbeat Procedure |
 |Load Control          | `N` | TS 129 244: 6.2.3 Heartbeat Procedure |
 |Overload Control      | `N` | TS 129 244: 6.2.4 Overload Control Procedure |
-|PFD Management        | `N` | TS 129 244: 6.2.5 PFCP PFD Management Procedure |
+|PFD Management        | `Y` | TS 129 244: 6.2.5 PFCP PFD Management Procedure |
 |Association Setup     | `Y` | TS 129 244: 6.2.6 PFCP Association Setup Procedure |
 |Association Update    | `Y` | TS 129 244: 6.2.7 PFCP Association Update Procedure |
 |Association Release   | `Y` | TS 129 244: 6.2.8 PFCP Association Release Procedure |
@@ -27,8 +27,8 @@ eUPF implements 5G UPF functions according to 3GPP TS 129 244 version 16.4.0 Rel
 |:-------------|:------------:|:---------------|
 | Heartbeat Request              | `Y` | TS 129 244: 7.4.2 Heartbeat Messages |
 | Heartbeat Response             | `Y` | TS 129 244: 7.4.2.2 Heartbeat Response |
-| PFD Management Request         | `N` | TS 129 244: 7.4.3.1 PFCP PFD Management Request |
-| PFD Management Response        | `N` | TS 129 244: 7.4.3.2 PFCP PFD Management Response |
+| PFD Management Request         | `Y` | TS 129 244: 7.4.3.1 PFCP PFD Management Request |
+| PFD Management Response        | `Y` | TS 129 244: 7.4.3.2 PFCP PFD Management Response |
 | Association Setup Request      | `Y` | TS 129 244: 7.4.4.1 PFCP Association Setup Request |
 | Association Setup Response     | `Y` | TS 129 244: 7.4.4.2 PFCP Association Setup Response|
 | Association Update Request     | `Y` | TS 129 244: 7.4.4.3 PFCP Association Update Request|
@@ -73,7 +73,7 @@ eUPF implements N3 interface according to 3GPP TS 29.281 version 16.1.0 Release 
 | `DLBD`      | `N`        | The buffering parameter 'DL Buffering Duration' is supported by the UP function.                                      |
 | `TRST`      | `N`        | Traffic Steering is supported by the UP function.                                                                     |
 | `FTUP`      | `Y`        | F-TEID allocation / release in the UP function is supported by the UP function.                                       |
-| `PFDM`      | `N`        | The PFD Management procedure is supported by the UP function.                                                         |
+| `PFDM`      | `Y`        | The PFD Management procedure is supported by the UP function.                                                         |
 | `HEEU`      | `N`        | Header Enrichment of Uplink traffic is supported by the UP function.                                                  |
 | `TREU`      | `N`        | Traffic Redirection Enforcement in the UP function is supported by the UP function.                                   |
 | `EMPU`      | `N`        | Sending of End Marker packets supported by the UP function.                                                           |

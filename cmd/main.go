@@ -137,6 +137,7 @@ func main() {
 	for _, peer := range config.Conf.GtpPeer {
 		gtpPathManager.AddGtpPath(peer)
 	}
+	core.SetDefaultGtpPathManager(gtpPathManager) // so PFCP session handling can auto-add gNB peers + REST can read status
 	gtpPathManager.Run()
 	defer gtpPathManager.Stop()
 

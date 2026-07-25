@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sync"
 	"time"
 
 	"github.com/google/gopacket"
@@ -12,9 +13,48 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// gtpPathDownThreshold is the number of consecutive missed GTP Echo responses
+// after which a path is declared DOWN.
+const gtpPathDownThreshold = 3
+
+// defaultGtpPathManager is the process-wide manager, set from main, so PFCP
+// session handling can auto-register gNB peers and the REST API can read status.
+var defaultGtpPathManager *GtpPathManager
+
+// SetDefaultGtpPathManager registers the process-wide GTP path manager.
+func SetDefaultGtpPathManager(m *GtpPathManager) { defaultGtpPathManager = m }
+
+// AddGtpPeerForMonitoring registers a gNB N3 endpoint for GTP path monitoring
+// (no-op if no manager is set).
+func AddGtpPeerForMonitoring(peer string) {
+	if defaultGtpPathManager != nil {
+		defaultGtpPathManager.AddGtpPath(peer)
+	}
+}
+
+// GtpPaths returns the monitored path snapshot (nil if no manager is set).
+func GtpPaths() []GtpPathStatus {
+	if defaultGtpPathManager != nil {
+		return defaultGtpPathManager.Paths()
+	}
+	return nil
+}
+
+// GtpPathStatus is the monitored state of one N3 (gNB) GTP-U path.
+type GtpPathStatus struct {
+	Peer              string `json:"peer"`
+	State             string `json:"state"` // "up" | "down" | "unknown"
+	LastRTTms         int64  `json:"last_rtt_ms"`
+	EchoSent          uint64 `json:"echo_sent"`
+	EchoLost          uint64 `json:"echo_lost"`
+	ConsecutiveMisses uint32 `json:"consecutive_misses"`
+	seq               uint16
+}
+
 type GtpPathManager struct {
 	localAddress  string
-	peers         map[string]uint16
+	peers         map[string]*GtpPathStatus
+	mu            sync.Mutex
 	checkInterval time.Duration
 	ctx           context.Context
 	cancelCtx     context.CancelFunc
@@ -24,15 +64,33 @@ func NewGtpPathManager(localAddress string, interval time.Duration) *GtpPathMana
 	ctx, cancelCtx := context.WithCancel(context.Background())
 	return &GtpPathManager{
 		localAddress:  localAddress,
-		peers:         map[string]uint16{},
+		peers:         map[string]*GtpPathStatus{},
 		checkInterval: interval,
 		ctx:           ctx,
 		cancelCtx:     cancelCtx,
 	}
 }
 
+// AddGtpPath registers a peer (e.g. a gNB N3 endpoint "ip:2152") to monitor.
+// Idempotent — re-adding an existing peer keeps its stats.
 func (gtpPathManager *GtpPathManager) AddGtpPath(gtpPeerAddress string) {
-	gtpPathManager.peers[gtpPeerAddress] = 0
+	gtpPathManager.mu.Lock()
+	defer gtpPathManager.mu.Unlock()
+	if _, ok := gtpPathManager.peers[gtpPeerAddress]; !ok {
+		gtpPathManager.peers[gtpPeerAddress] = &GtpPathStatus{Peer: gtpPeerAddress, State: "unknown"}
+		log.Info().Msgf("GTP path monitoring: added peer %s", gtpPeerAddress)
+	}
+}
+
+// Paths returns a snapshot of all monitored paths (for the REST API).
+func (gtpPathManager *GtpPathManager) Paths() []GtpPathStatus {
+	gtpPathManager.mu.Lock()
+	defer gtpPathManager.mu.Unlock()
+	out := make([]GtpPathStatus, 0, len(gtpPathManager.peers))
+	for _, s := range gtpPathManager.peers {
+		out = append(out, *s)
+	}
+	return out
 }
 
 func (gtpPathManager *GtpPathManager) Run() {
@@ -42,20 +100,44 @@ func (gtpPathManager *GtpPathManager) Run() {
 		for {
 			select {
 			case <-gtpPathManager.ctx.Done():
-				// The context is over, stop processing results
 				return
 			case <-ticker.C:
-				for peer, sequenceNumber := range gtpPathManager.peers {
-					log.Trace().Msgf("Send GTP Echo request to %s, seq %d", peer, sequenceNumber)
-					elapseTime, err := gtpPathManager.sendEcho(peer, sequenceNumber)
+				// snapshot the peer list so we don't hold the lock during network I/O
+				gtpPathManager.mu.Lock()
+				addrs := make([]string, 0, len(gtpPathManager.peers))
+				for a := range gtpPathManager.peers {
+					addrs = append(addrs, a)
+				}
+				gtpPathManager.mu.Unlock()
+
+				for _, peer := range addrs {
+					gtpPathManager.mu.Lock()
+					s := gtpPathManager.peers[peer]
+					seq := s.seq
+					gtpPathManager.mu.Unlock()
+
+					elapseTime, err := gtpPathManager.sendEcho(peer, seq)
+
+					gtpPathManager.mu.Lock()
+					s.seq = seq + 1
+					s.EchoSent++
 					if err != nil {
-						log.Warn().Msgf("%v", err)
-						continue
+						s.EchoLost++
+						s.ConsecutiveMisses++
+						if s.ConsecutiveMisses >= gtpPathDownThreshold && s.State != "down" {
+							s.State = "down"
+							log.Warn().Msgf("GTP path DOWN: %s (%d consecutive misses)", peer, s.ConsecutiveMisses)
+						}
+						log.Trace().Msgf("GTP Echo to %s failed: %v", peer, err)
+					} else {
+						if s.State != "up" {
+							log.Info().Msgf("GTP path UP: %s (rtt %d ms)", peer, elapseTime.Milliseconds())
+						}
+						s.State = "up"
+						s.ConsecutiveMisses = 0
+						s.LastRTTms = elapseTime.Milliseconds()
 					}
-
-					log.Trace().Msgf("Received GTP Echo response from %s, seq %d in %d ms", peer, sequenceNumber, elapseTime.Milliseconds())
-					gtpPathManager.peers[peer] = sequenceNumber + 1
-
+					gtpPathManager.mu.Unlock()
 				}
 			}
 		}

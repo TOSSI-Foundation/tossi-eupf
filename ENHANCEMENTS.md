@@ -46,11 +46,12 @@ All on branch **`main`**.
 | 2 | URR packet counting + `/api/v1/urr_map` | `a4e4e7a` | ✅ done | live counter test + datapath |
 | 3 | URR thresholds → Session Report Request | _this commit_ | ✅ done | live threshold detect + unit test (report on wire) |
 | 4 | URR volume quota enforcement (block at limit) | _this commit_ | ✅ done | live: traffic blocked at quota, resumes on reset |
-| 5 | End Marker sending | _planned_ | ⏳ | — |
-| 6 | PFD Management (basic IP/port) | _planned_ | ⏳ | — |
+| 5 | GTP-U path monitoring (RTT/loss/state + `/api/v1/gtp_paths`) | _this commit_ | ✅ done | live: gNB auto-added, state=up, 37 echoes 0 lost |
+| 6 | PFD Management (app-id → flow descriptions + `/api/v1/pfds`) | _this commit_ | ✅ done | unit test + live endpoint |
+| 7 | End Marker sending | _planned_ | ⏳ | — |
 
-**With 1–4 done, eUPF now supports the full URR lifecycle: measure (bytes+packets) →
-threshold report → quota report + enforcement.**
+**With 1–4 done, eUPF supports the full URR lifecycle: measure (bytes+packets) →
+threshold report → quota report + enforcement. 5–6 add GTP path OAM and PFD/app detection.**
 
 ---
 
@@ -152,10 +153,39 @@ infra in the XDP program). Same functional result; ring buffer can be a later op
 process unsolicited Session Reports (same component that can't parse heartbeats); the report is
 proven constructed + transmitted correctly by the unit test.
 
+## 5. GTP-U path monitoring
+
+**What:** eUPF already *sent* periodic GTP Echo and measured RTT but only logged it. Now it tracks
+per-gNB **state (up/down), last RTT, echoes sent/lost, consecutive misses**, auto-registers each gNB
+(from the downlink FAR's Outer Header Creation address), and exposes it at **`GET /api/v1/gtp_paths`**.
+A path is marked DOWN after 3 consecutive missed echoes.
+
+**Files:** `cmd/core/gtp_path_manager.go` (GtpPathStatus + per-peer stats + `Paths()` + default-manager
+accessors), `cmd/core/pfcp_session_handlers.go` (auto-add gNB via `AddGtpPeerForMonitoring`),
+`cmd/main.go` (`SetDefaultGtpPathManager`), `cmd/api/rest/gtp_paths.go` + `handler.go` (route).
+
+**Verified live:** UE attached → gNB `10.200.0.2:2152` auto-added → `state=up, echo_sent=37,
+echo_lost=0`.
+
+## 6. PFD Management
+
+**What:** eUPF now implements the PFCP **PFD Management procedure** (TS 29.244 6.2.5): it accepts a
+PFD Management Request, parses **application-id → flow descriptions**, stores them (a request replaces
+the set), replies with a PFD Management Response, and exposes them at **`GET /api/v1/pfds`**. Same
+level as SD-Core's `omec-project/upf` `pfcpiface/pfd.go`. It also advertises the **PFDM** UP-function
+feature. *(Datapath app-id matching in PDRs is a documented follow-up; this is the control-plane store.)*
+
+**Files:** `cmd/core/pfd.go` (handler + `AppPFD` store + `GetAppPFDs`), `cmd/core/pfd_test.go`,
+`cmd/core/pfcp_connection.go` (register handler + `appPFDs` field + PFDM feature bit),
+`cmd/api/rest/pfd.go` + `handler.go` (route), compat doc (PFD Management + PFDM → Y).
+
+**Verified:** `go test -run TestPFDManagement` → PASS (app-id + flow desc stored, cause Accepted);
+live `GET /api/v1/pfds` endpoint returns the stored set.
+
 ## Roadmap (next, in order)
-5. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
-6. **PFD Management (basic)** — handle PFD Management Request; map app-id → IP/port filter (reuse the
-   SDF matcher). DPI-based app detection is out of scope for XDP.
+7. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
+8. **PFD datapath enforcement** — match PDRs by application-id using the stored PFD filters (extends
+   the eBPF SDF matcher). DPI-based (TLS SNI) app detection remains out of scope for XDP.
 
 *(Buffering/paging and GBR are deliberately deferred — they require a slow-path buffer / egress
 scheduler that works against eUPF's XDP fast-path model; see EUPF-FEATURE-SUPPORT analysis.)*

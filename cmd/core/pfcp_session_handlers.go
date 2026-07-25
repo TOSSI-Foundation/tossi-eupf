@@ -589,6 +589,9 @@ func composeFarInfo(far *ie.IE, farInfo ebpf.FarInfo) (ebpf.FarInfo, error) {
 			farInfo.Teid = outerHeaderCreation.TEID
 			if outerHeaderCreation.HasIPv4() {
 				farInfo.RemoteIP = binary.LittleEndian.Uint32(outerHeaderCreation.IPv4Address)
+				// This FAR forwards downlink over GTP-U to a gNB N3 endpoint —
+				// monitor that path with periodic GTP Echo (auto-add).
+				AddGtpPeerForMonitoring(fmt.Sprintf("%s:2152", net.IP(outerHeaderCreation.IPv4Address).String()))
 			}
 			if outerHeaderCreation.HasIPv6() {
 				log.Warn().Msg("IPv6 not supported yet, ignoring")
