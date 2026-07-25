@@ -69,6 +69,42 @@ type QerMapElement struct {
 	MaxBitrateDL uint32 `json:"max_bitrate_dl"`
 }
 
+type UrrMapElement struct {
+	Id              uint32 `json:"id"`
+	UplinkVolume    uint64 `json:"uplink_volume"`
+	DownlinkVolume  uint64 `json:"downlink_volume"`
+	UplinkPackets   uint64 `json:"uplink_packets"`
+	DownlinkPackets uint64 `json:"downlink_packets"`
+}
+
+// ListUrrMapContents dumps every URR slot's byte and packet counters.
+func ListUrrMapContents(m *ebpf.Map) ([]UrrMapElement, error) {
+	if m.Type() != ebpf.Array {
+		return nil, fmt.Errorf("map %s is not an array", m)
+	}
+
+	contextMap := make([]UrrMapElement, 0)
+	mapInfo, _ := m.Info()
+
+	var value UrrInfo
+	for i := uint32(0); i < mapInfo.MaxEntries; i++ {
+		if err := m.Lookup(i, unsafe.Pointer(&value)); err != nil {
+			return nil, err
+		}
+		contextMap = append(contextMap,
+			UrrMapElement{
+				Id:              i,
+				UplinkVolume:    value.UplinkVolume,
+				DownlinkVolume:  value.DownlinkVolume,
+				UplinkPackets:   value.UplinkPackets,
+				DownlinkPackets: value.DownlinkPackets,
+			},
+		)
+	}
+
+	return contextMap, nil
+}
+
 func ListQerMapContents(m *ebpf.Map) ([]QerMapElement, error) {
 	if m.Type() != ebpf.Array {
 		return nil, fmt.Errorf("map %s is not a hash", m)
