@@ -2,8 +2,9 @@
 
 This fork adds missing UPF features to **[edgecomllc/eupf](https://github.com/edgecomllc/eupf)**,
 bringing it closer to a full TS 29.244 UPF (the gaps versus SD-Core's `omec-project/upf` /
-OAI-UPF). Every enhancement is developed on its own branch, built, deployed on a **live SD-Core
-(RKE2) cluster**, and verified end-to-end before commit.
+OAI-UPF). **Single-branch model:** all enhancements land directly on `main` (one commit per
+feature) — no per-feature branches. Each feature is built, deployed on a **live SD-Core (RKE2)
+cluster**, and verified end-to-end before its commit.
 
 - **Forked from:** `edgecomllc/eupf` @ `241af93`
 - **Upstream remote:** `upstream` → github.com/edgecomllc/eupf
@@ -37,17 +38,19 @@ docker run --rm -v $PWD:/app -w /app golang:1.22.7-bullseye sh -c \
 
 ## Status summary
 
-| # | Enhancement | Branch | Commit | Status | Verified |
-|---|---|---|---|:--:|:--:|
-| 1 | PFCP Association Release (TS 29.244 §6.2.8) | `feat/association-release` | `cf12b57` | ✅ done | unit tests + live datapath |
-| 2 | URR packet counting + `/api/v1/urr_map` | `feat/urr-packet-count` | `a4e4e7a` | ✅ done | live counter test + datapath |
-| 3 | URR thresholds + Session Report Request | _planned_ | — | ⏳ | — |
-| 4 | End Marker sending | _planned_ | — | ⏳ | — |
-| 5 | PFD Management (basic IP/port) | _planned_ | — | ⏳ | — |
+All on branch **`main`**.
+
+| # | Enhancement | Commit | Status | Verified |
+|---|---|---|:--:|:--:|
+| 1 | PFCP Association Release (TS 29.244 §6.2.8) | `cf12b57` | ✅ done | unit tests + live datapath |
+| 2 | URR packet counting + `/api/v1/urr_map` | `a4e4e7a` | ✅ done | live counter test + datapath |
+| 3 | URR thresholds + Session Report Request | _planned_ | ⏳ | — |
+| 4 | End Marker sending | _planned_ | ⏳ | — |
+| 5 | PFD Management (basic IP/port) | _planned_ | ⏳ | — |
 
 ---
 
-## 1. PFCP Association Release  ·  `feat/association-release`  ·  `cf12b57`
+## 1. PFCP Association Release  ·  `cf12b57`
 
 **What:** eUPF now implements the PFCP Association Release procedure (TS 29.244 §6.2.8). It handles
 an `Association Release Request`, tears down the peer's association and all its sessions, and replies
@@ -72,7 +75,7 @@ timeout. SD-Core / OAI send Association Release for graceful teardown (it's in t
 
 ---
 
-## 2. URR packet counting + `/api/v1/urr_map`  ·  `feat/urr-packet-count`  ·  `a4e4e7a`
+## 2. URR packet counting + `/api/v1/urr_map`  ·  `a4e4e7a`
 
 **What:** eUPF's URR measurement now counts **packets** (uplink & downlink) in addition to bytes,
 and the full URR map is exposed over a new REST endpoint for inspection.
