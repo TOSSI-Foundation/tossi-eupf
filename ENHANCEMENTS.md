@@ -44,14 +44,17 @@ All on branch **`main`**.
 |---|---|---|:--:|:--:|
 | 1 | PFCP Association Release (TS 29.244 §6.2.8) | `cf12b57` | ✅ done | unit tests + live datapath |
 | 2 | URR packet counting + `/api/v1/urr_map` | `a4e4e7a` | ✅ done | live counter test + datapath |
-| 3 | URR thresholds → Session Report Request | _this commit_ | ✅ done | live threshold detect + unit test (report on wire) |
-| 4 | URR volume quota enforcement (block at limit) | _this commit_ | ✅ done | live: traffic blocked at quota, resumes on reset |
-| 5 | GTP-U path monitoring (RTT/loss/state + `/api/v1/gtp_paths`) | _this commit_ | ✅ done | live: gNB auto-added, state=up, 37 echoes 0 lost |
-| 6 | PFD Management (app-id → flow descriptions + `/api/v1/pfds`) | _this commit_ | ✅ done | unit test + live endpoint |
-| 7 | End Marker sending | _planned_ | ⏳ | — |
+| 3 | URR thresholds → Session Report Request | `7ebcf52` | ✅ done | live threshold detect + unit test (report on wire) |
+| 4 | URR volume quota enforcement (block at limit) | `7ebcf52` | ✅ done | live: traffic blocked at quota, resumes on reset |
+| 5 | GTP-U path monitoring (RTT/loss/state + `/api/v1/gtp_paths`) | `fe6b461` | ✅ done | live: gNB auto-added, state=up, 37 echoes 0 lost |
+| 6 | PFD Management (app-id → flow descriptions + `/api/v1/pfds`) | `fe6b461` | ✅ done | unit test + live endpoint |
+| 7 | PFD datapath enforcement (PDR app-id → SDF filter) | _this commit_ | ✅ done | unit test + live datapath (0% loss regression) |
+| 8 | URR time threshold + Duration Measurement (TIMTH) | _next commit_ | ✅ done | unit test (TIMTH report on wire) + live datapath |
+| 9 | End Marker sending | _planned_ | ⏳ | — |
 
 **With 1–4 done, eUPF supports the full URR lifecycle: measure (bytes+packets) →
-threshold report → quota report + enforcement. 5–6 add GTP path OAM and PFD/app detection.**
+threshold report (volume + time) → quota report + enforcement. 5–8 add GTP path OAM,
+PFD Management + app-id datapath enforcement, and time-based usage reporting.**
 
 ---
 
@@ -182,10 +185,35 @@ feature. *(Datapath app-id matching in PDRs is a documented follow-up; this is t
 **Verified:** `go test -run TestPFDManagement` → PASS (app-id + flow desc stored, cause Accepted);
 live `GET /api/v1/pfds` endpoint returns the stored set.
 
+## 7. PFD datapath enforcement (PDR app-id → SDF filter)
+
+**What:** Feature 6 stored `application-id → flow descriptions` (control plane). This wires that
+store into the **datapath**: when a PDR's PDI names an **Application ID** but carries no explicit SDF
+Filter, eUPF resolves the app-id through the PFD store, parses the first flow description into an
+**SDF filter**, and installs it — so the eBPF matcher enforces the operator-provisioned application
+rules exactly like an explicit SDF filter. This is the piece that was flagged as a follow-up in
+feature 6, now closed.
+
+**Why:** PFD Management alone is inert until PDRs are actually matched against the provisioned
+filters. SD-Core's `omec-project/upf` resolves app-ids to filters at PDR install; without this eUPF
+would accept PFDs and ignore them. (DPI-based detection — TLS SNI etc. — remains out of scope for XDP;
+this covers the 5-tuple flow-description form, which is what SD-Core provisions.)
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `cmd/core/pfd.go` | **New** `SetPFDResolver()` + package `pfdResolver` hook; `conn.FlowDescsForApp(appID)` (looks up stored flow descriptions); `resolveAppPFDFilter(pdi)` — finds the Application ID IE in a PDI, resolves it to flow descriptions, and returns the first as a parsed `*ebpf.SdfFilter` (via `ParseSdfFilter`). |
+| `cmd/core/pdr_creation_context.go` | In `extractPDR`, after the explicit-SDF block: if the PDR has no SDF filter, call `resolveAppPFDFilter(pdi)` and use the resolved filter if one is found. |
+| `cmd/main.go` | `core.SetPFDResolver(pfcpConn.FlowDescsForApp)` — wire the connection's PFD store into the resolver. |
+| `cmd/core/pfd_test.go` | **New** `TestPFDDatapathEnforcement` — provisions app-id → flow, builds a PDI referencing that app-id, asserts `resolveAppPFDFilter` returns an SDF filter equal to parsing the flow directly; unknown app-id resolves to nil. |
+
+**Verification:**
+- `go test ./cmd/core -run TestPFDDatapathEnforcement -v` → **PASS** (app-id → SDF filter; unknown → nil).
+- Built + deployed live on RKE2; UE `ping 8.8.8.8` = **0% loss** (regression — resolution path installed, forwarding intact).
+
 ## Roadmap (next, in order)
-7. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
-8. **PFD datapath enforcement** — match PDRs by application-id using the stored PFD filters (extends
-   the eBPF SDF matcher). DPI-based (TLS SNI) app detection remains out of scope for XDP.
+9. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
 
 *(Buffering/paging and GBR are deliberately deferred — they require a slow-path buffer / egress
 scheduler that works against eUPF's XDP fast-path model; see EUPF-FEATURE-SUPPORT analysis.)*

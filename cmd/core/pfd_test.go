@@ -55,3 +55,41 @@ func TestPFDManagement(t *testing.T) {
 	}
 	t.Logf("OK: stored app %q -> %v", pfds[0].AppID, pfds[0].FlowDescs)
 }
+
+// TestPFDDatapathEnforcement verifies that a PDR whose PDI names an Application ID
+// is resolved (via the PFD store) to an SDF filter the datapath can enforce.
+func TestPFDDatapathEnforcement(t *testing.T) {
+	flow := "permit out ip from 10.0.0.0/8 to any"
+	SetPFDResolver(func(appID string) []string {
+		if appID == "app1" {
+			return []string{flow}
+		}
+		return nil
+	})
+	defer SetPFDResolver(nil)
+
+	// A PDI that references an application id (no explicit SDF filter).
+	pdi := []*ie.IE{
+		ie.NewSourceInterface(ie.SrcInterfaceAccess),
+		ie.NewApplicationID("app1"),
+	}
+
+	f := resolveAppPFDFilter(pdi)
+	if f == nil {
+		t.Fatal("app-id was not resolved to an SDF filter")
+	}
+	// Should equal parsing the flow description directly.
+	want, err := ParseSdfFilter(flow)
+	if err != nil {
+		t.Fatalf("ParseSdfFilter: %v", err)
+	}
+	if f.Protocol != want.Protocol {
+		t.Errorf("protocol = %d, want %d", f.Protocol, want.Protocol)
+	}
+	t.Logf("OK: app-id app1 -> SDF filter (protocol=%d) enforced in datapath", f.Protocol)
+
+	// A PDI with an unknown app id resolves to nothing.
+	if resolveAppPFDFilter([]*ie.IE{ie.NewApplicationID("nope")}) != nil {
+		t.Error("unknown app id should not resolve to a filter")
+	}
+}

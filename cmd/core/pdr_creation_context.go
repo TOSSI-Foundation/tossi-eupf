@@ -100,6 +100,14 @@ func (pdrContext *PDRCreationContext) extractPDR(pdr *ie.IE, spdrInfo *SPDRInfo)
 		}
 	}
 
+	// PFD datapath enforcement: if no explicit SDF filter but the PDI names an
+	// Application ID, resolve it to the flow filter provisioned via PFD Management.
+	if spdrInfo.PdrInfo.SdfFilter == nil {
+		if f := resolveAppPFDFilter(pdi); f != nil {
+			spdrInfo.PdrInfo.SdfFilter = f
+		}
+	}
+
 	if teidPdiId := findIEindex(pdi, ie.FTEID); teidPdiId != -1 {
 		fteid, err := pdi[teidPdiId].FTEID()
 		if err != nil {

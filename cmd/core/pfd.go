@@ -3,10 +3,18 @@ package core
 import (
 	"fmt"
 
+	"github.com/edgecomllc/eupf/cmd/ebpf"
 	"github.com/rs/zerolog/log"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"
 )
+
+// pfdResolver, if set, maps an application id to its flow descriptions.
+// Registered from main via SetPFDResolver so PDR creation can resolve app-ids.
+var pfdResolver func(appID string) []string
+
+// SetPFDResolver registers the application-PFD lookup used by PDR creation.
+func SetPFDResolver(f func(appID string) []string) { pfdResolver = f }
 
 // AppPFD holds an application ID and its Packet Flow Descriptions (flow filters
 // the SMF pushes so the UPF can detect that application's traffic).
@@ -80,4 +88,40 @@ func (conn *PfcpConnection) GetAppPFDs() []AppPFD {
 		out = append(out, a)
 	}
 	return out
+}
+
+// FlowDescsForApp returns the flow descriptions stored for an application id.
+func (conn *PfcpConnection) FlowDescsForApp(appID string) []string {
+	conn.appPFDsMutex.Lock()
+	defer conn.appPFDsMutex.Unlock()
+	if a, ok := conn.appPFDs[appID]; ok {
+		return a.FlowDescs
+	}
+	return nil
+}
+
+// resolveAppPFDFilter implements PFD datapath enforcement: if a PDR's PDI carries
+// an Application ID, resolve it to the flow description(s) provisioned via PFD
+// Management and parse the first into an eBPF SDF filter, so the existing XDP SDF
+// matcher enforces app detection. (First flow description only — one SDF filter
+// per PDR in the current datapath; multiple filters per app is a follow-up.)
+func resolveAppPFDFilter(pdi []*ie.IE) *ebpf.SdfFilter {
+	if pfdResolver == nil {
+		return nil
+	}
+	idx := findIEindex(pdi, ie.ApplicationID)
+	if idx == -1 {
+		return nil
+	}
+	appID, err := pdi[idx].ApplicationID()
+	if err != nil {
+		return nil
+	}
+	for _, fd := range pfdResolver(appID) {
+		if parsed, err := ParseSdfFilter(fd); err == nil {
+			log.Info().Msgf("PDR app-id %q resolved via PFD to SDF filter: %s", appID, fd)
+			return &parsed
+		}
+	}
+	return nil
 }

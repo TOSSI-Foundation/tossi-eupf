@@ -138,6 +138,7 @@ func main() {
 		gtpPathManager.AddGtpPath(peer)
 	}
 	core.SetDefaultGtpPathManager(gtpPathManager) // so PFCP session handling can auto-add gNB peers + REST can read status
+	core.SetPFDResolver(pfcpConn.FlowDescsForApp)  // PFD datapath enforcement: PDR app-id -> stored flow filter
 	gtpPathManager.Run()
 	defer gtpPathManager.Stop()
 
