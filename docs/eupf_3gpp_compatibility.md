@@ -14,7 +14,7 @@ eUPF implements 5G UPF functions according to 3GPP TS 129 244 version 16.4.0 Rel
 |PFD Management        | `N` | TS 129 244: 6.2.5 PFCP PFD Management Procedure |
 |Association Setup     | `Y` | TS 129 244: 6.2.6 PFCP Association Setup Procedure |
 |Association Update    | `Y` | TS 129 244: 6.2.7 PFCP Association Update Procedure |
-|Association Release   | `N` | TS 129 244: 6.2.8 PFCP Association Release Procedure |
+|Association Release   | `Y` | TS 129 244: 6.2.8 PFCP Association Release Procedure |
 |Node Report           | `N` | TS 129 244: 6.2.9 PFCP Node Report Procedure |
 |Session Establishment | `Y` | TS 129 244: 6.3.2 PFCP Session Establishment Procedure |
 |Session Modificationt | `Y` | TS 129 244: 6.3.3 PFCP Session Modification Procedure |
@@ -33,8 +33,8 @@ eUPF implements 5G UPF functions according to 3GPP TS 129 244 version 16.4.0 Rel
 | Association Setup Response     | `Y` | TS 129 244: 7.4.4.2 PFCP Association Setup Response|
 | Association Update Request     | `Y` | TS 129 244: 7.4.4.3 PFCP Association Update Request|
 | Association Update Response    | `Y` | TS 129 244: 7.4.4.4 PFCP Association Update Response|
-| Association Release Request    | `N` | TS 129 244: 7.4.4.5 PFCP Association Release Request|
-| Association Release Response   | `N` | TS 129 244: 7.4.4.6 PFCP Association Release Response|
+| Association Release Request    | `Y` | TS 129 244: 7.4.4.5 PFCP Association Release Request|
+| Association Release Response   | `Y` | TS 129 244: 7.4.4.6 PFCP Association Release Response|
 | Version Not Supported Response | `N` | TS 129 244: 7.4.4.7 PFCP Version Not Supported Response|
 | Node Report Request            | `N` | TS 129 244: 7.4.5.1 PFCP Node Report Request |
 | Node Report Response           | `N` | TS 129 244: 7.4.5.2 PFCP Node Report Response |
