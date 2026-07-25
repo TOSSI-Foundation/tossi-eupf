@@ -2,6 +2,7 @@ package rest
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/edgecomllc/eupf/cmd/ebpf"
 	"github.com/gin-gonic/gin"
@@ -23,4 +24,39 @@ func (h *ApiHandler) listUrrMapContent(c *gin.Context) {
 	} else {
 		c.IndentedJSON(http.StatusOK, elements)
 	}
+}
+
+type SetUrrLimitsBody struct {
+	VolThreshold uint64 `json:"vol_threshold"`
+	VolQuota     uint64 `json:"vol_quota"`
+}
+
+// setUrrLimits godoc
+//
+//	@Summary		Set URR volume threshold/quota
+//	@Description	Set the total-volume reporting threshold and/or quota on a URR slot
+//	              (counters are preserved; reached-flags are cleared so limits re-arm).
+//	@Tags			URR
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path	int					true	"URR internal id"
+//	@Param			limits	body	SetUrrLimitsBody	true	"limits"
+//	@Router			/urr_map/{id} [put]
+func (h *ApiHandler) setUrrLimits(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid URR id"})
+		return
+	}
+	var body SetUrrLimitsBody
+	if err := c.BindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if err := ebpf.SetUrrLimits(h.BpfObjects.IpEntrypointObjects.UrrMap, uint32(id), body.VolThreshold, body.VolQuota); err != nil {
+		log.Info().Msgf("Error setting URR limits: %s", err.Error())
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.IndentedJSON(http.StatusOK, gin.H{"id": id, "vol_threshold": body.VolThreshold, "vol_quota": body.VolQuota})
 }

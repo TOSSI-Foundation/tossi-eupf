@@ -640,10 +640,12 @@ func GetTransportLevelMarking(far *ie.IE) (uint16, error) {
 
 // TODO: add making or updating UrrInfo
 func updateUrr(urrInfo *ebpf.UrrInfo, urr *ie.IE) {
-
-	// if urr.HasVOLUM() {
-	// }
-
-	// if volumeThreshold, err := urr.VolumeThreshold(); err == nil {
-	// }
+	// Volume Threshold -> report when total volume is reached (TS 29.244 8.2.30).
+	if vt, err := urr.VolumeThreshold(); err == nil && vt != nil {
+		urrInfo.VolThreshold = vt.TotalVolume
+	}
+	// Volume Quota -> block when total volume is reached (TS 29.244 8.2.31).
+	if vq, err := urr.VolumeQuota(); err == nil && vq != nil {
+		urrInfo.VolQuota = vq.TotalVolume
+	}
 }

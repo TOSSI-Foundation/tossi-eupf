@@ -103,6 +103,10 @@ func main() {
 	go pfcpConn.Run()
 	defer pfcpConn.Close()
 
+	// URR threshold/quota reporting: poll the URR flags set by the datapath and
+	// emit PFCP Session Report Requests to the SMF.
+	pfcpConn.StartUrrReporter(bpfObjects)
+
 	ForwardPlaneStats := ebpf.UpfXdpActionStatistic{
 		BpfObjects: bpfObjects,
 	}

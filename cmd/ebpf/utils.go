@@ -75,9 +75,12 @@ type UrrMapElement struct {
 	DownlinkVolume  uint64 `json:"downlink_volume"`
 	UplinkPackets   uint64 `json:"uplink_packets"`
 	DownlinkPackets uint64 `json:"downlink_packets"`
+	VolThreshold    uint64 `json:"vol_threshold"`
+	VolQuota        uint64 `json:"vol_quota"`
+	Flags           uint32 `json:"flags"`
 }
 
-// ListUrrMapContents dumps every URR slot's byte and packet counters.
+// ListUrrMapContents dumps every URR slot's counters, limits and flags.
 func ListUrrMapContents(m *ebpf.Map) ([]UrrMapElement, error) {
 	if m.Type() != ebpf.Array {
 		return nil, fmt.Errorf("map %s is not an array", m)
@@ -98,11 +101,27 @@ func ListUrrMapContents(m *ebpf.Map) ([]UrrMapElement, error) {
 				DownlinkVolume:  value.DownlinkVolume,
 				UplinkPackets:   value.UplinkPackets,
 				DownlinkPackets: value.DownlinkPackets,
+				VolThreshold:    value.VolThreshold,
+				VolQuota:        value.VolQuota,
+				Flags:           value.Flags,
 			},
 		)
 	}
 
 	return contextMap, nil
+}
+
+// SetUrrLimits sets the volume threshold/quota on a URR slot without disturbing
+// its accumulated counters, and clears the reached-flags so limits re-arm.
+func SetUrrLimits(m *ebpf.Map, id uint32, volThreshold, volQuota uint64) error {
+	var value UrrInfo
+	if err := m.Lookup(id, unsafe.Pointer(&value)); err != nil {
+		return err
+	}
+	value.VolThreshold = volThreshold
+	value.VolQuota = volQuota
+	value.Flags = 0
+	return m.Update(id, unsafe.Pointer(&value), ebpf.UpdateExist)
 }
 
 func ListQerMapContents(m *ebpf.Map) ([]QerMapElement, error) {

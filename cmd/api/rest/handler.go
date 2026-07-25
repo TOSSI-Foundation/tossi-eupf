@@ -88,6 +88,7 @@ func (h *ApiHandler) initDefaultRoutes(group *gin.RouterGroup) {
 	urrMap := group.Group("urr_map")
 	{
 		urrMap.GET("", h.listUrrMapContent)
+		urrMap.PUT(":id", h.setUrrLimits)
 	}
 
 	farMap := group.Group("far_map")

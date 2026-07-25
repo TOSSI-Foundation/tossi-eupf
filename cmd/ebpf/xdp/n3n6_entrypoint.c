@@ -121,6 +121,9 @@ static __always_inline __u16 handle_n6_packet_ipv4(struct packet_context *ctx) {
 
     __u8 tos = far->transport_level_marking >> 8;
 
+    /* URR volume-quota enforcement: once a referenced URR hit its quota, drop. */
+    if (urr_quota_exhausted(pdr->urr1_id) || urr_quota_exhausted(pdr->urr2_id))
+        return XDP_DROP;
     update_urr(pdr->urr1_id, 0, packet_size);
     update_urr(pdr->urr2_id, 0, packet_size);
 
@@ -184,6 +187,9 @@ static __always_inline enum xdp_action handle_n6_packet_ipv6(struct packet_conte
 
     __u8 tos = far->transport_level_marking >> 8;
 
+    /* URR volume-quota enforcement: once a referenced URR hit its quota, drop. */
+    if (urr_quota_exhausted(pdr->urr1_id) || urr_quota_exhausted(pdr->urr2_id))
+        return XDP_DROP;
     update_urr(pdr->urr1_id, 0, packet_size);
     update_urr(pdr->urr2_id, 0, packet_size);
 
@@ -314,6 +320,9 @@ static __always_inline enum xdp_action handle_gtp_packet(struct packet_context *
     if (XDP_DROP == limit_rate_sliding_window(packet_size, &qer->ul_start, qer->ul_maximum_bitrate))
         return XDP_DROP;
 
+    /* URR volume-quota enforcement: once a referenced URR hit its quota, drop. */
+    if (urr_quota_exhausted(pdr->urr1_id) || urr_quota_exhausted(pdr->urr2_id))
+        return XDP_DROP;
     update_urr(pdr->urr1_id, packet_size, 0);
     update_urr(pdr->urr2_id, packet_size, 0);
 

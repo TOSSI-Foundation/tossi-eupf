@@ -22,11 +22,19 @@
 #include "xdp/utils/trace.h"
 #include "xdp/sizing.h"
 
+/* urr_info.flags bits (datapath sets, userspace consumes) */
+#define URR_FLAG_VOLTH_REACHED 0x1 /* total volume >= vol_threshold */
+#define URR_FLAG_QUOTA_REACHED 0x2 /* total volume >= vol_quota (enforce drop) */
+
 struct urr_info {
     __u64 ul;
     __u64 dl;
     __u64 ul_pkts;
     __u64 dl_pkts;
+    __u64 vol_threshold; /* total-volume reporting threshold; 0 = disabled */
+    __u64 vol_quota;     /* total-volume quota; 0 = disabled            */
+    __u32 flags;         /* URR_FLAG_* set by the datapath              */
+    __u32 _pad;
 };
 
 
@@ -39,6 +47,16 @@ struct
     __uint(max_entries, URR_MAP_SIZE);
 } urr_map SEC(".maps");
 
+
+/* Returns 1 if this URR has reached its volume quota and traffic must be
+ * dropped. urr_id 0 with vol_quota 0 (the default) always returns 0. */
+static __always_inline int urr_quota_exhausted(__u32 urr_id)
+{
+    struct urr_info *urr = bpf_map_lookup_elem(&urr_map, &urr_id);
+    if (urr && (urr->flags & URR_FLAG_QUOTA_REACHED))
+        return 1;
+    return 0;
+}
 
 static __always_inline void update_urr(__u32 urr_id, __u64 uplink_bytes, __u64 downlink_bytes)
 {
@@ -53,6 +71,16 @@ static __always_inline void update_urr(__u32 urr_id, __u64 uplink_bytes, __u64 d
             urr->ul_pkts += 1;
         if (downlink_bytes)
             urr->dl_pkts += 1;
+
+        /* Threshold / quota detection. The datapath only sets flags; userspace polls
+         * them, emits the PFCP Session Report, and (for quota) enforcement is the drop
+         * done by urr_quota_exhausted() on subsequent packets. */
+        __u64 total = urr->ul + urr->dl;
+        if (urr->vol_threshold && total >= urr->vol_threshold)
+            urr->flags |= URR_FLAG_VOLTH_REACHED;
+        if (urr->vol_quota && total >= urr->vol_quota)
+            urr->flags |= URR_FLAG_QUOTA_REACHED;
+
         upf_printk("upf: urr:%u uplink:%u downlink:%u", urr_id, urr->ul, urr->dl);
     }
 }

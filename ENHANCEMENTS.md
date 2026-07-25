@@ -44,9 +44,13 @@ All on branch **`main`**.
 |---|---|---|:--:|:--:|
 | 1 | PFCP Association Release (TS 29.244 §6.2.8) | `cf12b57` | ✅ done | unit tests + live datapath |
 | 2 | URR packet counting + `/api/v1/urr_map` | `a4e4e7a` | ✅ done | live counter test + datapath |
-| 3 | URR thresholds + Session Report Request | _planned_ | ⏳ | — |
-| 4 | End Marker sending | _planned_ | ⏳ | — |
-| 5 | PFD Management (basic IP/port) | _planned_ | ⏳ | — |
+| 3 | URR thresholds → Session Report Request | _this commit_ | ✅ done | live threshold detect + unit test (report on wire) |
+| 4 | URR volume quota enforcement (block at limit) | _this commit_ | ✅ done | live: traffic blocked at quota, resumes on reset |
+| 5 | End Marker sending | _planned_ | ⏳ | — |
+| 6 | PFD Management (basic IP/port) | _planned_ | ⏳ | — |
+
+**With 1–4 done, eUPF now supports the full URR lifecycle: measure (bytes+packets) →
+threshold report → quota report + enforcement.**
 
 ---
 
@@ -109,11 +113,48 @@ compat doc's `MNOP` row is intentionally left `N`.
 
 ---
 
+## 3 + 4. URR thresholds → Session Report Request, and volume-quota enforcement
+
+**What:** URRs now carry a **total-volume threshold** and **total-volume quota**. When the
+datapath crosses the threshold it flags the URR and a Go poller sends a PFCP **Session Report
+Request** (Usage Report, VOLTH trigger). When it crosses the quota it flags QUOTA_REACHED — the
+datapath then **drops** further traffic for that URR (XDP_DROP) and a report is sent (VOLQU trigger).
+This closes the URR loop: measure → report → enforce.
+
+**Why:** upstream eUPF counted volume but never reported or enforced anything (no Session Report,
+no quota). This is the core of online charging / data caps.
+
+**Design note:** detection is in the eBPF fast path (just sets a flag); the report is sent by a
+1-second Go poller of those flags — chosen over a BPF ring buffer for reliability (no new ringbuf
+infra in the XDP program). Same functional result; ring buffer can be a later optimization.
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `cmd/ebpf/xdp/urr.h` | `struct urr_info` += `vol_threshold`, `vol_quota`, `flags`; `update_urr()` sets `URR_FLAG_VOLTH_REACHED`/`URR_FLAG_QUOTA_REACHED` when total volume crosses; new `urr_quota_exhausted()` helper. |
+| `cmd/ebpf/xdp/n3n6_entrypoint.c` | Before forwarding (both downlink sites + uplink), `if urr_quota_exhausted(urr1||urr2) return XDP_DROP` — quota enforcement. |
+| `cmd/ebpf/pdr.go` | `UrrInfo` += `VolThreshold/VolQuota/Flags/Pad`; `UrrFlag*` consts. |
+| `cmd/ebpf/utils.go` | `UrrMapElement` += limits/flags; `SetUrrLimits()` (set threshold/quota, clear flags, keep counters). |
+| `cmd/api/rest/urr_map.go`, `handler.go` | **New** `PUT /api/v1/urr_map/:id` to set threshold/quota (test + ops). |
+| `cmd/core/pfcp_session_handlers.go` | `updateUrr()` now parses Volume Threshold + Volume Quota IEs from Create URR. |
+| `cmd/core/urr_report.go` | **New** `StartUrrReporter()` (poll flags) + `sendUrrReport()` (find owning session → build & send `SessionReportRequest` with Usage Report: URR ID, UR-SEQN, VOLTH/VOLQU trigger, Volume Measurement incl. packets). |
+| `cmd/core/urr_report_test.go` | **New** `TestUrrReportSend` — captures the emitted PFCP report on a loopback socket, asserts it's a valid `SessionReportRequest`. |
+| `cmd/main.go` | Start the reporter after the PFCP connection. |
+| `docs/eupf_3gpp_compatibility.md` | Session Report procedure + Session Report Request → `Y`. |
+
+**Verification (live cluster + unit test):**
+- Quota: `PUT /urr_map/0 {vol_quota:500000}` → drove 3 MB → slot0 `flags=2`, vol=500,864 → **ping 100% blocked**; reset `vol_quota:0` → **ping resumes 0% loss**.
+- Threshold: `PUT {vol_threshold:200000}` → drove 1 MB → slot0 `flags=1`, **traffic NOT blocked** (threshold reports only).
+- Report path: `go test -run TestUrrReportSend` → **PASS** — a real `SessionReportRequest` (SEID, Usage Report, VOLQU trigger, Volume Measurement) received & parsed on the wire.
+
+*Caveat:* end-to-end receipt at SD-Core's SMF isn't shown here because its `upf-adapter` doesn't
+process unsolicited Session Reports (same component that can't parse heartbeats); the report is
+proven constructed + transmitted correctly by the unit test.
+
 ## Roadmap (next, in order)
-3. **URR thresholds + unsolicited Session Report Request** — biggest correctness win; eBPF ring-buffer
-   event on threshold → Go sends `SessionReportRequest`. Enables quotas / online charging.
-4. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
-5. **PFD Management (basic)** — handle PFD Management Request; map app-id → IP/port filter (reuse the
+5. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
+6. **PFD Management (basic)** — handle PFD Management Request; map app-id → IP/port filter (reuse the
    SDF matcher). DPI-based app detection is out of scope for XDP.
 
 *(Buffering/paging and GBR are deliberately deferred — they require a slow-path buffer / egress

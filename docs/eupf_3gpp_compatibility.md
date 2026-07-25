@@ -19,7 +19,7 @@ eUPF implements 5G UPF functions according to 3GPP TS 129 244 version 16.4.0 Rel
 |Session Establishment | `Y` | TS 129 244: 6.3.2 PFCP Session Establishment Procedure |
 |Session Modificationt | `Y` | TS 129 244: 6.3.3 PFCP Session Modification Procedure |
 |Session Deletion      | `Y` | TS 129 244: 6.3.4 PFCP Session Deletion Procedure |
-|Session Report        | `N` | TS 129 244: 6.3.5 PFCP Session Report Procedure |
+|Session Report        | `Y` | TS 129 244: 6.3.5 PFCP Session Report Procedure |
 
 #### PFCP messages
 
@@ -46,7 +46,7 @@ eUPF implements 5G UPF functions according to 3GPP TS 129 244 version 16.4.0 Rel
 | Session Modification Response  | `Y` | TS 129 244: 7.5.5 PFCP Session Modification Response|
 | Session Deletion Request       | `Y` | TS 129 244: 7.5.6 PFCP Session Deletion Request|
 | Session Deletion Response      | `Y` | TS 129 244: 7.5.7 PFCP Session Deletion Response|
-| Session Report Request         | `N` | TS 129 244: 7.5.8 PFCP Session Report Request |
+| Session Report Request         | `Y` | TS 129 244: 7.5.8 PFCP Session Report Request |
 | Session Report Response        | `N` | TS 129 244: 7.5.9 PFCP Session Report Response |
 
 ### N3 interface support

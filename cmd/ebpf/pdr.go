@@ -227,7 +227,17 @@ type UrrInfo struct {
 	DownlinkVolume  uint64
 	UplinkPackets   uint64
 	DownlinkPackets uint64
+	VolThreshold    uint64 // total-volume reporting threshold; 0 = disabled
+	VolQuota        uint64 // total-volume quota; 0 = disabled
+	Flags           uint32 // UrrFlag* bits, set by the datapath
+	Pad             uint32
 }
+
+// URR flag bits (must match cmd/ebpf/xdp/urr.h).
+const (
+	UrrFlagVolThReached = 0x1
+	UrrFlagQuotaReached = 0x2
+)
 
 func (bpfObjects *BpfObjects) NewUrr(urrInfo UrrInfo) (uint32, error) {
 	internalId, err := bpfObjects.GetNextURR()
