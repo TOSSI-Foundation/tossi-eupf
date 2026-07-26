@@ -194,12 +194,19 @@ func HandlePfcpSessionDeletionRequest(conn *PfcpConnection, msg message.Message,
 			continue
 		}
 		urr.ReportSeqNumber = urr.ReportSeqNumber + 1
+		// Final usage report: bytes + packet counts (0x3F = TOVOL|ULVOL|DLVOL|TONOP|ULNOP|DLNOP)
+		// plus a Duration Measurement (elapsed since the URR was installed), consistent with the
+		// threshold/quota/time Session Reports.
+		totalVol := urrInfo.UplinkVolume + urrInfo.DownlinkVolume
+		totalPkts := urrInfo.UplinkPackets + urrInfo.DownlinkPackets
 		deletedURRs = append(deletedURRs, ie.NewUsageReportWithinSessionDeletionResponse(
 			ie.NewURRID(id),
 			ie.NewURSEQN(urr.ReportSeqNumber),
 			ie.NewUsageReportTrigger([]uint8{0, 1 << 3, 0}...),
 			ie.NewEndTime(time.Now()),
-			ie.NewVolumeMeasurement(0x7, urrInfo.UplinkVolume+urrInfo.DownlinkVolume, urrInfo.UplinkVolume, urrInfo.DownlinkVolume, 0, 0, 0),
+			ie.NewVolumeMeasurement(0x3F, totalVol, urrInfo.UplinkVolume, urrInfo.DownlinkVolume,
+				totalPkts, urrInfo.UplinkPackets, urrInfo.DownlinkPackets),
+			ie.NewDurationMeasurement(time.Since(urr.StartTime)),
 		))
 	}
 
