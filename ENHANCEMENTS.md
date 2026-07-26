@@ -50,12 +50,19 @@ All on branch **`main`**.
 | 6 | PFD Management (app-id → flow descriptions + `/api/v1/pfds`) | `fe6b461` | ✅ done | unit test + live endpoint |
 | 7 | PFD datapath enforcement (PDR app-id → SDF filter) | `b2a82d7` | ✅ done | unit test + live datapath (0% loss regression) |
 | 8 | URR time threshold + Duration Measurement (TIMTH) | `c73d3e7` | ✅ done | unit test (TIMTH report on wire) + live datapath |
-| F1 | Fix: reserve URR id 0 as "no URR" sentinel (no slot-0 leak / double-count) | _this commit_ | ✅ done | unit test + live (slot0 stays 0 under traffic) |
-| 9 | End Marker sending | _planned_ | ⏳ | — |
+| 9 | Enrich Session Deletion final Usage Report (packets + duration) | `77cf389` | ✅ done | unit test (packets 30/10/20 + duration on wire) + live delete |
+| F1 | Fix: reserve URR id 0 as "no URR" sentinel (no slot-0 leak / double-count) | `0abc3cb` | ✅ done | unit test + live (slot0 stays 0 under traffic) |
+| F2 | Fix: wire URR ids into eBPF PDR map (URR metering was dead for real URRs) | `fb53d0a` | ✅ done | real-XDP datapath test (meter+quota+unblock) + live regression |
+| 10 | End Marker sending | _planned_ | ⏳ | — |
 
-**With 1–4 done, eUPF supports the full URR lifecycle: measure (bytes+packets) →
-threshold report (volume + time) → quota report + enforcement. 5–8 add GTP path OAM,
-PFD Management + app-id datapath enforcement, and time-based usage reporting.**
+**With 1–4 + 8 done and F2 wiring them into the datapath, eUPF supports the full URR
+lifecycle for real (SMF-installed) URRs: measure (bytes+packets) → threshold report
+(volume + time) → quota report + enforcement → final report on deletion (9). 5–7 add
+GTP path OAM and PFD Management + app-id datapath enforcement.**
+
+> **F2 is the critical one:** before it, the Go→eBPF PDR conversion dropped the URR id, so a
+> real URR was never metered — URR only ever "worked" via the accidental slot-0 path that F1
+> closed. F2 is what makes the entire URR feature (2–4, 8, 9) actually function end to end.
 
 ---
 
@@ -242,7 +249,30 @@ eBPF datapath — the fast path has no timers, and duration is a control-plane c
 - `go test ./cmd/core -run 'TestUrrTimeReport|TestUrrReportSend' -v` → **PASS** — TIMTH report captured on the wire with Duration Measurement present; fires exactly once.
 - Built + deployed live on RKE2; UE `ping 8.8.8.8` = **0% loss** (regression).
 
-## F1. Fix: reserve URR id 0 as the "no URR" sentinel
+## 9. Enrich the Session Deletion final Usage Report (packets + duration)  ·  `77cf389`
+
+**What:** On session teardown, eUPF returns a final Usage Report in the Session Deletion Response.
+That report previously carried **byte volumes only** (Volume Measurement flags `0x7`, packet fields
+hardcoded `0`, no duration). Now that URR tracks ul/dl **packet** counts (feature 2) and per-URR
+install time (feature 8), the final report includes them: Volume Measurement flags `0x3F`
+(`TOVOL|ULVOL|DLVOL|TONOP|ULNOP|DLNOP`) with the packet counts, plus a **Duration Measurement** —
+consistent with the threshold/quota/TIMTH Session Reports.
+
+**Why:** a complete final usage record (bytes + packets + session duration) for charging at session
+end, matching what the in-session reports already emit.
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `cmd/core/pfcp_session_handlers.go` | In the deletion handler's URR loop, emit `VolumeMeasurement(0x3F, …, totalPkts, ulPkts, dlPkts)` + `NewDurationMeasurement(time.Since(StartTime))`. |
+| `cmd/core/urr_deletion_report_test.go` | **New** `TestSessionDeletionFinalReport` — wire-encodes the Session Deletion Response and asserts the Usage Report carries packet counts (30/10/20) and a Duration Measurement. |
+
+**Verification:**
+- `go test ./cmd/core -run TestSessionDeletionFinalReport -v` → **PASS** (vol 3000, packets 30/10/20, duration present).
+- Live on RKE2: real UE deregister → eUPF processed the Session Deletion cleanly (no panic), UE re-attached, ping **0% loss**. *(This SMF installs no URR, so the report body is empty live — the packet+duration content is proven by the unit test.)*
+
+## F1. Fix: reserve URR id 0 as the "no URR" sentinel  ·  `0abc3cb`
 
 **What:** A PDR that references no URR leaves `urr1_id`/`urr2_id` at `0`, and the URR id allocator
 previously handed out `0` to the *first* real URR — so id `0` meant both "no URR" and "first URR".
@@ -269,8 +299,35 @@ the moment a real URR is installed it would collide with the no-URR sentinel.
   (`1136/784 bytes, 8/8 pkts`); with the fix, **30 pings left slot 0 at `0/0/0/0`** and ping stayed
   **0% loss** (forwarding intact).
 
-## Roadmap (next, in order)
-9. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
+## F2. Fix: wire URR ids into the eBPF PDR map  ·  `fb53d0a`
 
-*(Buffering/paging and GBR are deliberately deferred — they require a slow-path buffer / egress
-scheduler that works against eUPF's XDP fast-path model; see EUPF-FEATURE-SUPPORT analysis.)*
+**What:** The Go→eBPF PDR conversion copied `FarId`/`QerId` into the map struct but **silently
+dropped `Urr1Id`/`Urr2Id`**, even though the map struct (and the datapath, which reads
+`pdr->urr1_id`) has those fields. So for every PDR the datapath saw `urr1_id == urr2_id == 0`.
+
+**Why this is critical:** with the fields always `0`, `update_urr(0)` is a no-op (the F1 sentinel),
+so a **real, SMF-installed URR (id ≥ 1) was never metered and its quota never enforced**. URR only
+ever *appeared* to work through the accidental `urr_id==0 → slot 0` path — the exact bug F1 closed.
+In other words, before F2 the entire URR feature (2–4, 8, 9) was dead for real URRs. This was
+uncovered by writing a real-datapath test with a URR id ≥ 1 (metering read back as 0).
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `cmd/ebpf/pdr.go` | Copy `Urr1Id`/`Urr2Id` in **both** conversion paths: `ToIpEntrypointPdrInfo` (no-SDF PDR) and `CombinePdrWithSdf` (SDF PDR — both the default branch and the `SdfRules` branch). |
+| `cmd/ebpf/urr_datapath_test.go` | **New** `TestUrrDatapathMeteringAndQuota` — installs a PDR referencing a real URR (id 1) and drives packets through the **compiled XDP program**, asserting via deterministic map state: (1) volume+packet metering, (2) quota enforcement (`XDP_DROP`, counter frozen = real quota drop not a route drop), (3) unblock after reset, (4) the F1 id-0 sentinel still holds. |
+
+**Verification:**
+- `go test ./cmd/ebpf -run TestUrrDatapathMeteringAndQuota -v` → **PASS** — real XDP program: 1 DL packet → `urr1 vol=60 pkts=1`; quota=10 → flag set → next packet `XDP_DROP` (counter frozen at 1); reset → metered again; slot-0 quota ignored.
+- Two `TestEntrypoint` DL-forward subtests are flaky in the BPF test container (`bpf_fib_lookup` → `NO_NEIGH`); confirmed **pre-existing** (reproduced on the original code with this change stashed), unrelated to F2.
+- Deployed live on RKE2: ping **0% loss**, `xdp drop=0` (no-op for this SMF, which installs no URR).
+
+## Roadmap (next, in order)
+10. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
+    eUPF already *receives* End Markers; only *sending* is missing.
+11. **Downlink buffering + DL Data Notification (DDN) + NOCP paging** — idle-mode UE support;
+    the largest remaining functional gap (`FAR_BUFF`/`FAR_NOCP` enums exist, datapath drops today).
+
+*(GBR/APR and Ethernet PDU sessions are deliberately deferred — they belong to the radio plane /
+BESS userspace scheduler and fight eUPF's XDP fast-path model; see EUPF-FEATURE-SUPPORT analysis.)*
