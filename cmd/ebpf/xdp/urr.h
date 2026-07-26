@@ -48,10 +48,18 @@ struct
 } urr_map SEC(".maps");
 
 
+/* URR id 0 is the "no URR" sentinel: a PDR that references no URR leaves
+ * urr1_id/urr2_id at 0, and the id allocator never hands out 0 to a real URR
+ * (see NewIdTrackerReservingZero). Slot 0 therefore never belongs to a session,
+ * so the datapath must treat id 0 as a no-op — otherwise all no-URR traffic
+ * would be metered into (and dropped by the quota of) the shared slot 0. */
+
 /* Returns 1 if this URR has reached its volume quota and traffic must be
- * dropped. urr_id 0 with vol_quota 0 (the default) always returns 0. */
+ * dropped. The sentinel id 0 (no URR) never exhausts. */
 static __always_inline int urr_quota_exhausted(__u32 urr_id)
 {
+    if (urr_id == 0)
+        return 0;
     struct urr_info *urr = bpf_map_lookup_elem(&urr_map, &urr_id);
     if (urr && (urr->flags & URR_FLAG_QUOTA_REACHED))
         return 1;
@@ -60,6 +68,8 @@ static __always_inline int urr_quota_exhausted(__u32 urr_id)
 
 static __always_inline void update_urr(__u32 urr_id, __u64 uplink_bytes, __u64 downlink_bytes)
 {
+    if (urr_id == 0) /* no URR referenced -> nothing to measure */
+        return;
     struct urr_info *urr = bpf_map_lookup_elem(&urr_map, &urr_id);
     if (urr) {
         urr->ul += uplink_bytes;

@@ -48,8 +48,9 @@ All on branch **`main`**.
 | 4 | URR volume quota enforcement (block at limit) | `7ebcf52` | ✅ done | live: traffic blocked at quota, resumes on reset |
 | 5 | GTP-U path monitoring (RTT/loss/state + `/api/v1/gtp_paths`) | `fe6b461` | ✅ done | live: gNB auto-added, state=up, 37 echoes 0 lost |
 | 6 | PFD Management (app-id → flow descriptions + `/api/v1/pfds`) | `fe6b461` | ✅ done | unit test + live endpoint |
-| 7 | PFD datapath enforcement (PDR app-id → SDF filter) | _this commit_ | ✅ done | unit test + live datapath (0% loss regression) |
-| 8 | URR time threshold + Duration Measurement (TIMTH) | _this commit_ | ✅ done | unit test (TIMTH report on wire) + live datapath |
+| 7 | PFD datapath enforcement (PDR app-id → SDF filter) | `b2a82d7` | ✅ done | unit test + live datapath (0% loss regression) |
+| 8 | URR time threshold + Duration Measurement (TIMTH) | `c73d3e7` | ✅ done | unit test (TIMTH report on wire) + live datapath |
+| F1 | Fix: reserve URR id 0 as "no URR" sentinel (no slot-0 leak / double-count) | _this commit_ | ✅ done | unit test + live (slot0 stays 0 under traffic) |
 | 9 | End Marker sending | _planned_ | ⏳ | — |
 
 **With 1–4 done, eUPF supports the full URR lifecycle: measure (bytes+packets) →
@@ -240,6 +241,33 @@ eBPF datapath — the fast path has no timers, and duration is a control-plane c
 **Verification:**
 - `go test ./cmd/core -run 'TestUrrTimeReport|TestUrrReportSend' -v` → **PASS** — TIMTH report captured on the wire with Duration Measurement present; fires exactly once.
 - Built + deployed live on RKE2; UE `ping 8.8.8.8` = **0% loss** (regression).
+
+## F1. Fix: reserve URR id 0 as the "no URR" sentinel
+
+**What:** A PDR that references no URR leaves `urr1_id`/`urr2_id` at `0`, and the URR id allocator
+previously handed out `0` to the *first* real URR — so id `0` meant both "no URR" and "first URR".
+Because the datapath calls `update_urr(urr1_id)` **and** `update_urr(urr2_id)` per packet, all
+no-URR / single-URR traffic was metered into shared slot `0`, and with quota enforcement (features
+3+4) a quota flag on slot `0` would `XDP_DROP` **unrelated** sessions' traffic. This reserves id `0`
+as a pure sentinel.
+
+**Why:** correctness — cross-session counter pollution and quota leakage. It only "worked" in the
+live test because SD-Core's SMF currently installs no explicit URRs (everything funnelled to slot 0);
+the moment a real URR is installed it would collide with the no-URR sentinel.
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `cmd/ebpf/objects.go` | `NewIdTrackerReservingZero()` (URR allocator never yields `0`); `IdTracker.reserveZero` flag makes `Release(0)` a no-op so a stray release can't reintroduce the sentinel; URR tracker now built with it. |
+| `cmd/ebpf/xdp/urr.h` | `update_urr()` and `urr_quota_exhausted()` early-return when `urr_id == 0` — the sentinel is never measured nor enforced. |
+| `cmd/ebpf/idtracker_test.go` | **New** `TestIdTrackerReservingZero` (id 0 never allocated, `Release(0)` stays reserved) + `TestIdTrackerBaseline` (documents the plain tracker yields 0). |
+
+**Verification:**
+- `go test ./cmd/ebpf -run TestIdTracker -v` → **PASS** (both).
+- Live on RKE2: with the pre-fix image, 20 no-URR pings accumulated into URR slot 0
+  (`1136/784 bytes, 8/8 pkts`); with the fix, **30 pings left slot 0 at `0/0/0/0`** and ping stayed
+  **0% loss** (forwarding intact).
 
 ## Roadmap (next, in order)
 9. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).

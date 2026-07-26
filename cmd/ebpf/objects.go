@@ -144,7 +144,9 @@ func (bpfObjects *BpfObjects) Load() error {
 	}
 
 	if info, err := bpfObjects.UrrMap.Info(); err == nil {
-		bpfObjects.urrIdTracker = NewIdTracker(info.MaxEntries)
+		// Reserve URR id 0 as the datapath "no URR" sentinel (see urr.h): a PDR
+		// without a URR carries id 0, so no real URR may be allocated id 0.
+		bpfObjects.urrIdTracker = NewIdTrackerReservingZero(info.MaxEntries)
 	} else {
 		return err
 	}
@@ -301,8 +303,9 @@ func (bpfObjects *BpfObjects) ReleaseURR(urrId uint32) {
 }
 
 type IdTracker struct {
-	bitmap  *roaring.Bitmap
-	maxSize uint32
+	bitmap      *roaring.Bitmap
+	maxSize     uint32
+	reserveZero bool // if set, id 0 is never allocated nor released back into the pool
 }
 
 func NewIdTracker(size uint32) *IdTracker {
@@ -313,6 +316,18 @@ func NewIdTracker(size uint32) *IdTracker {
 		bitmap:  newBitmap,
 		maxSize: size,
 	}
+}
+
+// NewIdTrackerReservingZero is like NewIdTracker but never hands out id 0, which
+// the datapath uses as the "no URR" sentinel (see cmd/ebpf/xdp/urr.h). Slot 0
+// stays a valid map entry; it is simply never allocated to a real URR. The
+// reservation also holds across Release, so a stray Release(0) can't reintroduce
+// the sentinel into the pool.
+func NewIdTrackerReservingZero(size uint32) *IdTracker {
+	t := NewIdTracker(size)
+	t.reserveZero = true
+	t.bitmap.Remove(0)
+	return t
 }
 
 func (t *IdTracker) GetNext() (next uint32, err error) {
@@ -330,6 +345,9 @@ func (t *IdTracker) GetNext() (next uint32, err error) {
 func (t *IdTracker) Release(id uint32) {
 	if id >= t.maxSize {
 		return
+	}
+	if id == 0 && t.reserveZero {
+		return // never return the reserved sentinel to the pool
 	}
 
 	t.bitmap.Add(id)
