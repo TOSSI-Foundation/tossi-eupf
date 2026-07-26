@@ -107,6 +107,10 @@ func main() {
 	// emit PFCP Session Report Requests to the SMF.
 	pfcpConn.StartUrrReporter(bpfObjects)
 
+	// Downlink buffering: consume DL-data events for BUFF FARs and emit
+	// Downlink Data Reports so the SMF can page an idle UE.
+	pfcpConn.StartDlDataNotifier(bpfObjects)
+
 	ForwardPlaneStats := ebpf.UpfXdpActionStatistic{
 		BpfObjects: bpfObjects,
 	}

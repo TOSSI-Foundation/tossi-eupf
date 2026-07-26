@@ -32,6 +32,7 @@
 #include "xdp/urr.h"
 #include "xdp/pdr.h"
 #include "xdp/sdf_filter.h"
+#include "xdp/buffer.h"
 
 #include "xdp/utils/common.h"
 #include "xdp/utils/trace.h"
@@ -95,6 +96,13 @@ static __always_inline __u16 handle_n6_packet_ipv4(struct packet_context *ctx) {
     }
 
     upf_printk("upf: [n6] downlink session for ip:%pI4  far:%d action:%d", &ip4->daddr, far_id, far->action);
+
+    // Downlink buffering: FAR marked BUFF (UE idle) -> notify the control plane
+    // (Downlink Data Report) and drop. eUPF cannot hold packets in XDP.
+    if (far->action & FAR_BUFF) {
+        notify_dl_buffer_ip4(ip4->daddr);
+        return XDP_DROP;
+    }
 
     // Only forwarding action is supported at the moment
     if (!(far->action & FAR_FORW))
@@ -161,6 +169,12 @@ static __always_inline enum xdp_action handle_n6_packet_ipv6(struct packet_conte
     }
 
     upf_printk("upf: [n6] downlink session for ip:%pI6c far:%d action:%d", &ip6->daddr, far_id, far->action);
+
+    // Downlink buffering: FAR marked BUFF (UE idle) -> notify the control plane.
+    if (far->action & FAR_BUFF) {
+        notify_dl_buffer_ip6(&ip6->daddr);
+        return XDP_DROP;
+    }
 
     // Only forwarding action supported at the moment
     if (!(far->action & FAR_FORW))
