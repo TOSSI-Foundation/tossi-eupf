@@ -53,7 +53,8 @@ All on branch **`main`**.
 | 9 | Enrich Session Deletion final Usage Report (packets + duration) | `77cf389` | ✅ done | unit test (packets 30/10/20 + duration on wire) + live delete |
 | F1 | Fix: reserve URR id 0 as "no URR" sentinel (no slot-0 leak / double-count) | `0abc3cb` | ✅ done | unit test + live (slot0 stays 0 under traffic) |
 | F2 | Fix: wire URR ids into eBPF PDR map (URR metering was dead for real URRs) | `fb53d0a` | ✅ done | real-XDP datapath test (meter+quota+unblock) + live regression |
-| 10 | End Marker sending | _planned_ | ⏳ | — |
+| 10 | Downlink buffering → Downlink Data Report (paging trigger) | `eb77aa8` | ✅ done | real-XDP test (BUFF→drop+event) + live (BUFF→100% loss + DDN sent; restore→resumes) |
+| 11 | End Marker sending | _planned_ | ⏳ | — |
 
 **With 1–4 + 8 done and F2 wiring them into the datapath, eUPF supports the full URR
 lifecycle for real (SMF-installed) URRs: measure (bytes+packets) → threshold report
@@ -323,11 +324,50 @@ uncovered by writing a real-datapath test with a URR id ≥ 1 (metering read bac
 - Two `TestEntrypoint` DL-forward subtests are flaky in the BPF test container (`bpf_fib_lookup` → `NO_NEIGH`); confirmed **pre-existing** (reproduced on the original code with this change stashed), unrelated to F2.
 - Deployed live on RKE2: ping **0% loss**, `xdp drop=0` (no-op for this SMF, which installs no URR).
 
+## 10. Downlink buffering → Downlink Data Report (paging trigger)  ·  `eb77aa8`
+
+**What:** When a downlink FAR is marked **BUFF** (the SMF does this while the UE is CM-IDLE), eUPF
+now notifies the SMF so it can page the UE, instead of silently dropping. Because the XDP fast path
+cannot hold packets, this is **notify-and-drop**: the datapath emits the UE address on a ring buffer
+and drops the packet; the Go control plane debounces and sends a PFCP **Session Report Request** with
+a **Downlink Data Report** (`ReportType` DLDR + `DownlinkDataReport(PDRID)`). Mirrors SD-Core UPF's
+`pfcpiface/notifier.go` → DDN (`handleDigestReport`). Holding packets in a userspace AF_XDP buffer for
+lossless first-packet delivery is a documented follow-up (roadmap 12).
+
+**Why:** idle-mode UE support — the largest remaining functional gap vs SD-Core. Upstream eUPF just
+dropped BUFF traffic (the datapath only ever forwarded `FORW`), so an idle UE's downlink was lost with
+no paging. eUPF now drives the paging trigger.
+
+**Design note:** notify-and-drop is spec-acceptable (0-packet buffering; the peer retransmits after
+the UE is paged) and fits XDP without a slow-path packet store. SD-Core buffers in BESS because BESS
+is already userspace; eUPF pays an XDP→userspace handoff only for this rare idle-UE case, leaving the
+fast path for active traffic untouched.
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `cmd/ebpf/xdp/buffer.h` | **New** `dl_notify_ringbuf` + `notify_dl_buffer_ip4/ip6()` + `dl_notify_event`. |
+| `cmd/ebpf/xdp/n3n6_entrypoint.c` | DL handlers (v4+v6): before the FORW check, `if (far->action & FAR_BUFF) { notify_dl_buffer(...); return XDP_DROP; }`. |
+| `cmd/core/dl_notifier.go` | **New** `StartDlDataNotifier()` (ring-buffer consumer, per-UE debounce) + `sendDownlinkDataReport()` (find session by UE IP → emit DLDR). |
+| `cmd/main.go` | Start the notifier after the PFCP connection. |
+| `cmd/ebpf/dl_buffer_datapath_test.go` | **New** `TestDlBufferNotify` — real XDP: BUFF → drop + ring event with UE IP; FORW → no event. |
+
+**Verification:**
+- `go test ./cmd/ebpf -run TestDlBufferNotify -v` → **PASS**.
+- Live on RKE2: flip the connected UE's DL FAR to BUFF → UE `ping 8.8.8.8` = **100% loss** and eUPF
+  logs `Downlink Data Report sent: UE=192.168.178.33 pdr=2 seid=… -> <smf>`; restore FORW → ping
+  **resumes 0% loss**.
+
+*Caveat:* full end-to-end paging isn't reproducible in this lab — UERANSIM can't enter CM-IDLE / be
+paged (`nr-cli` has no idle/AN-release command) and the upf-adapter may not relay the report. The eUPF
+side (detect buffered DL → emit DDN) is proven; the SMF/paging half is environmental.
+
 ## Roadmap (next, in order)
-10. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
+11. **End Marker sending** — send GTP-U End Marker on FAR path-switch (handover cleanliness).
     eUPF already *receives* End Markers; only *sending* is missing.
-11. **Downlink buffering + DL Data Notification (DDN) + NOCP paging** — idle-mode UE support;
-    the largest remaining functional gap (`FAR_BUFF`/`FAR_NOCP` enums exist, datapath drops today).
+12. **Downlink buffering: userspace packet store (AF_XDP)** — upgrade feature 10 from notify-and-drop
+    to lossless store-and-flush (hold first N packets, replay on FORW). Larger XDP→userspace work.
 
 *(GBR/APR and Ethernet PDU sessions are deliberately deferred — they belong to the radio plane /
 BESS userspace scheduler and fight eUPF's XDP fast-path model; see EUPF-FEATURE-SUPPORT analysis.)*
