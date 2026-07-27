@@ -355,9 +355,15 @@ fast path for active traffic untouched.
 
 **Verification:**
 - `go test ./cmd/ebpf -run TestDlBufferNotify -v` → **PASS**.
-- Live on RKE2: flip the connected UE's DL FAR to BUFF → UE `ping 8.8.8.8` = **100% loss** and eUPF
-  logs `Downlink Data Report sent: UE=192.168.178.33 pdr=2 seid=… -> <smf>`; restore FORW → ping
-  **resumes 0% loss**.
+- Live on RKE2 (REST override): flip the connected UE's DL FAR to BUFF → UE `ping 8.8.8.8` = **100%
+  loss** and eUPF logs `Downlink Data Report sent: UE=192.168.178.33 pdr=2 seid=… -> <smf>`; restore
+  FORW → ping **resumes 0% loss**.
+- **Real-PFCP end-to-end** (a purpose-built go-pfcp SMF-in-a-box client): Association Setup →
+  Session Establishment with a DL PDR + FAR `ApplyAction=BUFF|NOCP` → eUPF installs it (`far_map`
+  action=12); inject a DL packet toward the UE IP → eUPF drops it and the **client receives the PFCP
+  Session Report Request with DownlinkDataReport present** (`SEID=0xC0FFEE`). This proves the whole
+  path on the wire — real PFCP install of the BUFF FAR + datapath detection + DDN emitted **and
+  received** by the SMF stand-in.
 
 *Caveat:* full end-to-end paging isn't reproducible in this lab — UERANSIM can't enter CM-IDLE / be
 paged (`nr-cli` has no idle/AN-release command) and the upf-adapter may not relay the report. The eUPF
