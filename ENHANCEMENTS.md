@@ -52,7 +52,8 @@ All on branch **`main`**.
 | 8 | URR time threshold + Duration Measurement (TIMTH) | `c73d3e7` | ✅ done | unit test (TIMTH report on wire) + live datapath |
 | 9 | Enrich Session Deletion final Usage Report (packets + duration) | `77cf389` | ✅ done | unit test (packets 30/10/20 + duration on wire) + live delete |
 | F1 | Fix: reserve URR id 0 as "no URR" sentinel (no slot-0 leak / double-count) | `0abc3cb` | ✅ done | unit test + live (slot0 stays 0 under traffic) |
-| F2 | Fix: wire URR ids into eBPF PDR map (URR metering was dead for real URRs) | `fb53d0a` | ✅ done | real-XDP datapath test (meter+quota+unblock) + live regression |
+| F2 | Fix: wire URR ids into eBPF PDR map (URR metering was dead for real URRs) | `fb53d0a` | ✅ done | real-XDP datapath test (meter+quota+unblock) + live end-to-end with real SMF URR |
+| F3 | Fix: apply URR to SDF-filtered PDRs (URR silently un-metered for real SMF URRs) | `612947c` | ✅ done | real-XDP SDF test + **live end-to-end**: SMF URR metered, 5 MB quota enforced, resumes on reset |
 | 10 | Downlink buffering → Downlink Data Report (paging trigger) | `eb77aa8` | ✅ done | real-XDP test (BUFF→drop+event) + live (BUFF→100% loss + DDN sent; restore→resumes) |
 | 11 | End Marker sending | _planned_ | ⏳ | — |
 
@@ -322,7 +323,39 @@ uncovered by writing a real-datapath test with a URR id ≥ 1 (metering read bac
 **Verification:**
 - `go test ./cmd/ebpf -run TestUrrDatapathMeteringAndQuota -v` → **PASS** — real XDP program: 1 DL packet → `urr1 vol=60 pkts=1`; quota=10 → flag set → next packet `XDP_DROP` (counter frozen at 1); reset → metered again; slot-0 quota ignored.
 - Two `TestEntrypoint` DL-forward subtests are flaky in the BPF test container (`bpf_fib_lookup` → `NO_NEIGH`); confirmed **pre-existing** (reproduced on the original code with this change stashed), unrelated to F2.
-- Deployed live on RKE2: ping **0% loss**, `xdp drop=0` (no-op for this SMF, which installs no URR).
+- Deployed live on RKE2: ping **0% loss**, `xdp drop=0`.
+- **Now validated live end-to-end** (see F3): with a URR-enabled SD-Core SMF, a real UE's downlink
+  is metered into the SMF-installed URR — proving the wiring works with real PFCP signalling, not
+  just the unit test.
+
+## F3. Fix: apply URR to SDF-filtered PDRs  ·  `612947c`
+
+**What:** The SMF installs every PDR with a (match-all) **SDF filter**. eUPF stores an SDF PDR's rules
+under `pdr.sdf_rules` and, on SDF match, switches `far_id`/`qer_id` to the `sdf_rules` copies — **but
+it did not do the same for the URR ids**. The URR id lived in `pdr.sdf_rules.urr1_id` while the
+datapath metered from the top-level `pdr->urr1_id` (== 0 for an SDF PDR) → `update_urr(0)` no-op →
+**no metering and no quota enforcement**.
+
+**Why F2 didn't catch it:** F2's `TestUrrDatapathMeteringAndQuota` used a PDR **without** an SDF
+filter (top-level URR id). The real SMF always attaches an SDF filter, so the URR id goes into
+`sdf_rules` — a path the F2 test never exercised. Uncovered only when a real (modified) SMF installed
+a URR and live metering read back as 0.
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `cmd/ebpf/xdp/n3n6_entrypoint.c` | In all three handlers (N6 IPv4, N6 IPv6, N3 uplink): add local `urr1_id`/`urr2_id` (init from `pdr->urr…`), **switch them to `pdr->sdf_rules.urr…` on SDF match** (like `far_id`/`qer_id`), and use the locals in `urr_quota_exhausted()` + `update_urr()`. |
+| `cmd/ebpf/pdr.go` | `CombinePdrWithSdf`: also keep the PDR-level URR at the **top level** (`pdrToStore.Urr1Id = sdfPdr.Urr1Id`), so it is metered whether or not an SDF sub-rule matches (belt-and-suspenders with the datapath switch). |
+| `cmd/ebpf/urr_datapath_test.go` | **New** `TestUrrDatapathSdfPdr` — installs a DL PDR **with** a match-all SDF filter referencing URR 1, sends a DL packet, asserts the URR meters (`dlPkts=1`). Fails on the old code, passes with the fix. |
+
+**Verification:**
+- `go test ./cmd/ebpf -run TestUrrDatapathSdfPdr -v` → **PASS** (`dlVol=60 dlPkts=1`); it **fails** on
+  the pre-fix binary (`dlPkts=0`). `TestUrrDatapathMeteringAndQuota` (no-SDF) still passes.
+- **Live end-to-end** on RKE2 with a URR-enabled SD-Core SMF (see the SMF's `URR-SUPPORT.md`):
+  the DL PDR carried `Urr1Id=1`; a real UE download **metered** into URR slot 1
+  (`dl_vol` 196 → 5,242,915), crossed the **5 MiB quota** → `flags=3` (VOLTH+VOLQU) → subsequent
+  downloads **blocked (0 bytes)**; resetting the quota **resumed** the download (5 MB).
 
 ## 10. Downlink buffering → Downlink Data Report (paging trigger)  ·  `eb77aa8`
 
