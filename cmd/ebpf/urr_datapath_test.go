@@ -172,3 +172,65 @@ func TestUrrDatapathMeteringAndQuota(t *testing.T) {
 	}
 	t.Logf("(4) id-0 sentinel OK: slot-0 quota ignored (ret=%d, not DROP), slot 0 stayed 0", ret)
 }
+
+// TestUrrDatapathSdfPdr verifies URR metering when the PDR carries an SDF filter
+// (the real SMF always installs a match-all SDF). eUPF stores the URR id in
+// pdr.sdf_rules.urr1_id, so the datapath must switch to it on SDF match — exactly
+// like far_id/qer_id. Before this was fixed, metering used the top-level
+// pdr->urr1_id (== 0 for an SDF PDR) and silently no-op'd. Regression guard.
+func TestUrrDatapathSdfPdr(t *testing.T) {
+	if err := IncreaseResourceLimits(); err != nil {
+		t.Fatalf("rlimit: %v", err)
+	}
+	bpf := NewBpfObjects()
+	if err := bpf.Load(); err != nil {
+		t.Fatalf("load bpf: %v", err)
+	}
+	defer bpf.Close()
+	if err := bpf.GlobalConfig.Set(IpEntrypointDataplaneConfig{
+		N3Ipv4Address: binary.LittleEndian.Uint32(net.ParseIP("10.3.0.10").To4()),
+		N9Ipv4Address: binary.LittleEndian.Uint32(net.ParseIP("10.3.0.20").To4()),
+	}); err != nil {
+		t.Fatalf("global config: %v", err)
+	}
+
+	ueIP := net.IP{10, 60, 0, 1}
+	far := FarInfo{Action: 2, OuterHeaderCreation: 1, RemoteIP: binary.LittleEndian.Uint32(net.IP{10, 3, 0, 10}), Teid: 2}
+	qer := QerInfo{GateStatusUL: 0, GateStatusDL: 0, Qfi: 1}
+	if err := bpf.FarMap.Put(uint32(1), unsafe.Pointer(&far)); err != nil {
+		t.Fatalf("put far: %v", err)
+	}
+	if err := bpf.QerMap.Put(uint32(1), unsafe.Pointer(&qer)); err != nil {
+		t.Fatalf("put qer: %v", err)
+	}
+	// DL PDR WITH a match-all SDF filter, referencing URR 1 — as the SMF installs.
+	sdf := SdfFilter{
+		Protocol:     1, // ip (any)
+		SrcAddress:   IpWMask{Type: 0},
+		DstAddress:   IpWMask{Type: 0},
+		SrcPortRange: PortRange{LowerBound: 0, UpperBound: 65535},
+		DstPortRange: PortRange{LowerBound: 0, UpperBound: 65535},
+	}
+	if err := bpf.PutPdrDownlink(ueIP, PdrInfo{FarId: 1, QerId: 1, Urr1Id: 1, SdfFilter: &sdf}); err != nil {
+		t.Fatalf("put pdr: %v", err)
+	}
+	if err := bpf.UrrMap.Update(uint32(1), unsafe.Pointer(&UrrInfo{}), 0); err != nil {
+		t.Fatalf("clear urr: %v", err)
+	}
+
+	ret, _, err := bpf.UpfIpEntrypointFunc.Test(buildDownlinkPacket(t, ueIP))
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if ret == xdpDrop {
+		t.Fatalf("SDF-PDR packet dropped (ret=%d)", ret)
+	}
+	var u UrrInfo
+	if err := bpf.UrrMap.Lookup(uint32(1), unsafe.Pointer(&u)); err != nil {
+		t.Fatalf("lookup urr: %v", err)
+	}
+	if u.DownlinkPackets != 1 || u.DownlinkVolume == 0 {
+		t.Fatalf("SDF-PDR URR NOT metered: dlPkts=%d dlVol=%d — datapath must use sdf_rules.urr1_id on SDF match", u.DownlinkPackets, u.DownlinkVolume)
+	}
+	t.Logf("OK: SDF-PDR URR metered via sdf_rules: dlVol=%d dlPkts=%d", u.DownlinkVolume, u.DownlinkPackets)
+}

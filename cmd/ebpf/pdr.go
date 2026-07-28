@@ -302,6 +302,15 @@ func CombinePdrWithSdf(defaultPdr *IpEntrypointPdrInfo, sdfPdr PdrInfo) IpEntryp
 		pdrToStore.SdfMode = 1
 	}
 
+	// The SMF attaches a PDR-level URR: keep it at the top level (applied whether
+	// or not an SDF sub-rule matches), in addition to the sdf_rules copy below.
+	if sdfPdr.Urr1Id != 0 {
+		pdrToStore.Urr1Id = sdfPdr.Urr1Id
+	}
+	if sdfPdr.Urr2Id != 0 {
+		pdrToStore.Urr2Id = sdfPdr.Urr2Id
+	}
+
 	// SDF mapping options.
 	pdrToStore.SdfRules.SdfFilter.Protocol = sdfPdr.SdfFilter.Protocol
 	pdrToStore.SdfRules.SdfFilter.SrcAddr.Type = sdfPdr.SdfFilter.SrcAddress.Type
