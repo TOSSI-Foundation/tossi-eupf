@@ -46,3 +46,19 @@ Various packet counters with `packet_type` label.
 |---------------------------|----------------------------------------------|
 | upf_pfcp_sessions         | Number of currently established sessions     |
 | upf_pfcp_associations     | Number of currently established associations |
+
+### Live per-UE URR usage
+
+Prometheus does not (yet) export per-URR volume. For a live per-UE data-usage view
+(used vs quota, OK / THRESHOLD / CAPPED) that reads the `/api/v1/urr_map` +
+`/api/v1/pfcp_sessions` REST endpoints, use the bundled monitor:
+
+```bash
+# web dashboard
+python3 scripts/urrmon/urrmon.py --serve            # http://<host>:8088
+# live terminal table
+python3 scripts/urrmon/urrmon.py --watch
+```
+
+Pure Python stdlib (no dependencies); resolves the eUPF API URL from `--eupf http://<ip>:8080`,
+`$EUPF_API`, or `kubectl`. See [scripts/urrmon/README.md](../scripts/urrmon/README.md).

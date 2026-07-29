@@ -55,6 +55,7 @@ All on branch **`main`**.
 | F2 | Fix: wire URR ids into eBPF PDR map (URR metering was dead for real URRs) | `fb53d0a` | ✅ done | real-XDP datapath test (meter+quota+unblock) + live end-to-end with real SMF URR |
 | F3 | Fix: apply URR to SDF-filtered PDRs (URR silently un-metered for real SMF URRs) | `612947c` | ✅ done | real-XDP SDF test + **live end-to-end**: SMF URR metered, 5 MB quota enforced, resumes on reset |
 | 10 | Downlink buffering → Downlink Data Report (paging trigger) | `eb77aa8` | ✅ done | real-XDP test (BUFF→drop+event) + live (BUFF→100% loss + DDN sent; restore→resumes) |
+| T1 | Tooling: `scripts/urrmon` — live per-UE URR usage dashboard (web) + terminal table | — | ✅ done | live: 4 concurrent UEs metered, OK/THRESHOLD/CAPPED, 1 GB quota tracked |
 | 11 | End Marker sending | _planned_ | ⏳ | — |
 
 **With 1–4 + 8 done and F2 wiring them into the datapath, eUPF supports the full URR
