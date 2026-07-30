@@ -18,9 +18,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 FLAG_VOLTH = 0x01  # volume threshold reached
 FLAG_VOLQU = 0x02  # volume quota reached (capped)
 
-# dark-mode categorical palette (validated order) — color follows the subscriber
-SERIES_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500",
-                 "#d55181", "#008300", "#9085e9", "#e66767"]
+# light-mode categorical palette (validated order) — color follows the subscriber
+SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100",
+                 "#e87ba4", "#008300", "#4a3aa7", "#e34948"]
 
 HISTORY_LEN = 300        # samples kept per subscriber (~40 min at 8s)
 SAMPLE_INTERVAL = 8.0    # seconds between eUPF polls (single sampler => OOM-safe)
@@ -221,58 +221,66 @@ def watch(eupf, interval, imsi_map):
 PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <title>eUPF — Subscriber Usage</title><style>
-:root{color-scheme:dark;
- --plane:#0d0d0d; --surface:#1a1a19; --surface2:#161615; --ink:#fff; --ink2:#c3c2b7; --muted:#898781;
- --grid:#2c2c2a; --base:#383835; --ring:rgba(255,255,255,.10);
- --good:#0ca30c; --warn:#fab219; --crit:#d03b3b;}
+:root{color-scheme:light;
+ --plane:#f3f3f1; --surface:#ffffff; --surface2:#f7f7f5; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8880;
+ --grid:#ebeae4; --base:#d8d7cf; --ring:rgba(11,11,11,.07);
+ --shadow:0 1px 2px rgba(11,11,11,.04),0 3px 10px rgba(11,11,11,.05);
+ --shadow-lg:0 2px 6px rgba(11,11,11,.05),0 8px 24px rgba(11,11,11,.07);
+ --good:#0ca30c; --warn:#c07d0a; --crit:#d03b3b; --accent:#2a78d6;}
 *{box-sizing:border-box}
-body{background:var(--plane);color:var(--ink);margin:0;padding:18px 22px 44px;
- font:13.5px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
-h1{font-size:18px;margin:0 0 3px;font-weight:650;letter-spacing:-.01em}
-.sub{color:var(--muted);font-size:12px;display:flex;gap:8px;align-items:center}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px rgba(12,163,12,.18)}
-.seg{display:inline-flex;background:var(--surface);border:1px solid var(--ring);border-radius:9px;overflow:hidden}
-.seg button{background:none;border:0;color:var(--ink2);font:inherit;font-size:12px;padding:6px 13px;cursor:pointer}
-.seg button+button{border-left:1px solid var(--ring)}
-.seg button.on{background:rgba(57,135,229,.18);color:#8fc0f7;font-weight:600}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
-.tile{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:13px 16px}
-.tile .k{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
-.tile .v{font-size:24px;font-weight:680;margin-top:5px;font-variant-numeric:tabular-nums;line-height:1}
-.tile .v small{font-size:13px;color:var(--muted);font-weight:500;margin-left:3px}
-.tile.acc-good .v{color:#5ee08a}.tile.acc-crit .v{color:#ff8080}
-.card{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:15px 18px 12px;margin-bottom:16px}
-.card h2{font-size:12px;margin:0 0 10px;color:var(--ink2);font-weight:600;text-transform:uppercase;letter-spacing:.05em;
+body{background:var(--plane);color:var(--ink);margin:0;padding:22px 26px 48px;
+ font:13.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:20px;margin:0 0 4px;font-weight:680;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:12.5px;display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--good);position:relative}
+.dot::after{content:'';position:absolute;inset:-4px;border-radius:50%;background:var(--good);opacity:.18;animation:pulse 2s infinite}
+@keyframes pulse{0%{transform:scale(.8);opacity:.35}70%{transform:scale(1.6);opacity:0}100%{opacity:0}}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:3px;box-shadow:var(--shadow)}
+.seg button{background:none;border:0;color:var(--ink2);font:inherit;font-size:12px;font-weight:500;padding:5px 13px;cursor:pointer;border-radius:7px;transition:.15s}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--accent);color:#fff;font-weight:600;box-shadow:0 1px 2px rgba(42,120,214,.35)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:14px;margin-bottom:18px}
+.tile{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:15px 18px;box-shadow:var(--shadow);
+ position:relative;overflow:hidden}
+.tile::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent);opacity:.85}
+.tile.a-good::before{background:var(--good)} .tile.a-crit::before{background:var(--crit)} .tile.a-mut::before{background:var(--muted)}
+.tile .k{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.tile .v{font-size:25px;font-weight:700;margin-top:6px;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
+.tile.a-good .v{color:#0a840a} .tile.a-crit .v{color:var(--crit)}
+.card{background:var(--surface);border:1px solid var(--ring);border-radius:16px;padding:18px 20px 14px;margin-bottom:18px;box-shadow:var(--shadow-lg)}
+.card h2{font-size:12px;margin:0 0 14px;color:var(--ink2);font-weight:650;text-transform:uppercase;letter-spacing:.06em;
  display:flex;justify-content:space-between;align-items:center}
-.card h2 .u{color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0;font-size:11px}
-.legend{display:flex;gap:15px;flex-wrap:wrap;margin:0 0 6px}
-.lg{display:flex;gap:7px;align-items:center;color:var(--ink2);font-size:12px}
-.sw{width:20px;height:3px;border-radius:2px}
+.card h2 .u{color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0;font-size:11.5px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 8px}
+.lg{display:flex;gap:7px;align-items:center;color:var(--ink2);font-size:12px;font-weight:500}
+.sw{width:18px;height:3px;border-radius:2px}
 svg.chart{width:100%;display:block}
 table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--grid);white-space:nowrap}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--grid);white-space:nowrap}
 th{color:var(--muted);font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
-tr:hover td{background:var(--surface2)}
-td.num{font-variant-numeric:tabular-nums;text-align:right}
-th.num{text-align:right}
-.pill{padding:2px 9px;border-radius:20px;font-size:11px;font-weight:650;display:inline-flex;gap:6px;align-items:center}
+tbody tr{transition:background .1s}
+tbody tr:hover td{background:var(--surface2)}
+tbody tr:last-child td{border-bottom:0}
+td.num,th.num{font-variant-numeric:tabular-nums;text-align:right}
+.pill{padding:3px 10px;border-radius:20px;font-size:11px;font-weight:650;display:inline-flex;gap:6px;align-items:center}
 .pill .d{width:7px;height:7px;border-radius:50%}
-.p-active{background:rgba(12,163,12,.15);color:#5ee08a} .p-active .d{background:var(--good)}
-.p-idle{background:rgba(137,135,129,.16);color:#b9b7ae} .p-idle .d{background:var(--muted)}
-.p-th{background:rgba(250,178,25,.15);color:#f5c451} .p-th .d{background:var(--warn)}
-.p-cap{background:rgba(208,59,59,.16);color:#ff8080} .p-cap .d{background:var(--crit)}
-.meter{position:relative;width:160px;height:8px;background:var(--grid);border-radius:5px;overflow:hidden}
-.meter>span{display:block;height:100%;border-radius:5px}
-.meter>i{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--warn);opacity:.7}
+.p-active{background:rgba(12,163,12,.11);color:#0a840a} .p-active .d{background:var(--good)}
+.p-idle{background:rgba(138,136,128,.14);color:#6c6a63} .p-idle .d{background:var(--muted)}
+.p-th{background:rgba(224,160,20,.16);color:#a06c08} .p-th .d{background:#e0a014}
+.p-cap{background:rgba(208,59,59,.11);color:#b52d2d} .p-cap .d{background:var(--crit)}
+.meter{position:relative;width:170px;height:8px;background:var(--grid);border-radius:6px;overflow:hidden}
+.meter>span{display:block;height:100%;border-radius:6px;transition:width .4s}
+.meter>i{position:absolute;top:-2px;bottom:-2px;width:2px;background:#e0a014;opacity:.75}
 .usewrap small{color:var(--muted);font-size:11px}
-.who{font-weight:600}.who small{color:var(--muted);font-weight:400;display:block;font-size:11px;font-variant-numeric:tabular-nums}
-.err{color:#ff8080}
-.tipbox{position:fixed;pointer-events:none;background:#000;border:1px solid var(--ring);border-radius:8px;
- padding:8px 10px;font-size:12px;opacity:0;transition:opacity .08s;z-index:9;font-variant-numeric:tabular-nums;min-width:150px}
-.tipbox .tt{color:var(--muted);margin-bottom:5px;font-size:11px}
-.tiprow{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:2px}
-.tiprow b{font-weight:600}
+.who{font-weight:650}.who small{color:var(--muted);font-weight:400;display:block;font-size:11px;font-variant-numeric:tabular-nums}
+.err{color:var(--crit);font-weight:500}
+.tipbox{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--ring);border-radius:10px;
+ padding:9px 11px;font-size:12px;opacity:0;transition:opacity .1s;z-index:9;font-variant-numeric:tabular-nums;min-width:160px;
+ box-shadow:var(--shadow-lg);color:var(--ink)}
+.tipbox .tt{color:var(--muted);margin-bottom:6px;font-size:11px;font-weight:600}
+.tiprow{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:3px}
+.tiprow b{font-weight:650}
 </style></head><body>
 <div class=top>
  <div><h1>5G Subscriber Data Usage</h1><div class=sub><span class=dot></span><span id=meta>connecting…</span></div></div>
@@ -283,11 +291,11 @@ th.num{text-align:right}
 
 <div class=tiles>
  <div class=tile><div class=k>Subscribers</div><div class=v id=t-count>—</div></div>
- <div class="tile acc-good"><div class=k>Active now</div><div class=v id=t-active>—</div></div>
- <div class="tile acc-crit"><div class=k>Capped</div><div class=v id=t-capped>—</div></div>
+ <div class="tile a-good"><div class=k>Active now</div><div class=v id=t-active>—</div></div>
+ <div class="tile a-crit"><div class=k>Capped</div><div class=v id=t-capped>—</div></div>
  <div class=tile><div class=k>Downlink</div><div class=v id=t-dl>—</div></div>
  <div class=tile><div class=k>Uplink</div><div class=v id=t-ul>—</div></div>
- <div class=tile><div class=k>Total data</div><div class=v id=t-total>—</div></div>
+ <div class="tile a-mut"><div class=k>Total data</div><div class=v id=t-total>—</div></div>
 </div>
 
 <div class=card>
@@ -316,13 +324,14 @@ const el=(t,a={})=>{const e=document.createElementNS(NS,t);for(const k in a)e.se
 const MB=b=>b/1048576, fmtMB=b=>{const m=MB(b);return m>=1024?(m/1024).toFixed(2)+' GB':m.toFixed(1)+' MB';};
 const fmtT=s=>new Date(s*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const tail=(s,n)=>'…'+String(s).slice(-n);
+const C={grid:'#ebeae4',base:'#d8d7cf',muted:'#8a8880',surface:'#ffffff',cap:'#d03b3b',thr:'#c07d0a'};
 let LAST=null, RANGE=900;
 
 function niceMax(v){if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));const n=v/p;
  const s=n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10;return s*p;}
 function statusPill(s){if(s.status==='CAPPED')return['p-cap','CAPPED'];if(s.status==='THRESHOLD')return['p-th','THRESHOLD'];
  return s.active?['p-active','Active']:['p-idle','Idle'];}
-function meterColor(s){if(s.status==='CAPPED')return'#d03b3b';if(s.status==='THRESHOLD'||s.pct>80)return'#fab219';return'#0ca30c';}
+function meterColor(s){if(s.status==='CAPPED')return'#d03b3b';if(s.status==='THRESHOLD'||s.pct>80)return'#e0a014';return'#0ca30c';}
 function inRange(h){return RANGE===0?h:h.filter(p=>p[0]>=(LAST.ts-RANGE));}
 function curTput(s){const h=s.history;if(h.length<2)return 0;const a=h[h.length-2],b=h[h.length-1],dt=b[0]-a[0];
  return dt>0?Math.max(0,(b[1]-a[1])*8/(dt*1e6)):0;}
@@ -340,7 +349,7 @@ function drawLines(svg, series, opts){
  svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.style.height=H+'px';
  const m={l:58,r:104,t:14,b:26};
  if(!series.some(s=>s.points.length>=2)){
-  const tx=el('text',{x:W/2,y:H/2,fill:'#898781','text-anchor':'middle','font-size':13});
+  const tx=el('text',{x:W/2,y:H/2,fill:C.muted,'text-anchor':'middle','font-size':13});
   tx.textContent=opts.empty||'waiting for data…';svg.appendChild(tx);return;}
  let tmin=Infinity,tmax=-Infinity,ymax=0;
  series.forEach(s=>s.points.forEach(p=>{tmin=Math.min(tmin,p[0]);tmax=Math.max(tmax,p[0]);ymax=Math.max(ymax,p[1]);}));
@@ -349,30 +358,38 @@ function drawLines(svg, series, opts){
  const X=t=>m.l+(t-tmin)/(tmax-tmin)*(W-m.l-m.r);
  const Y=v=>H-m.b-(v/ymax)*(H-m.t-m.b);
  for(let i=0;i<=4;i++){const v=ymax*i/4,y=Y(v);
-  svg.appendChild(el('line',{x1:m.l,y1:y,x2:W-m.r,y2:y,stroke:'#2c2c2a','stroke-width':1}));
-  const tx=el('text',{x:m.l-8,y:y+4,fill:'#898781','text-anchor':'end','font-size':11});tx.textContent=opts.yfmt(v);svg.appendChild(tx);}
+  svg.appendChild(el('line',{x1:m.l,y1:y,x2:W-m.r,y2:y,stroke:C.grid,'stroke-width':1}));
+  const tx=el('text',{x:m.l-8,y:y+4,fill:C.muted,'text-anchor':'end','font-size':11});tx.textContent=opts.yfmt(v);svg.appendChild(tx);}
  for(let i=0;i<=4;i++){const t=tmin+(tmax-tmin)*i/4;
-  const tx=el('text',{x:X(t),y:H-8,fill:'#898781','font-size':11,'text-anchor':i==0?'start':i==4?'end':'middle'});
+  const tx=el('text',{x:X(t),y:H-8,fill:C.muted,'font-size':11,'text-anchor':i==0?'start':i==4?'end':'middle'});
   tx.textContent=fmtT(t);svg.appendChild(tx);}
- svg.appendChild(el('line',{x1:m.l,y1:Y(0),x2:W-m.r,y2:Y(0),stroke:'#383835','stroke-width':1}));
+ svg.appendChild(el('line',{x1:m.l,y1:Y(0),x2:W-m.r,y2:Y(0),stroke:C.base,'stroke-width':1}));
  (opts.refLines||[]).forEach(r=>{if(r.v<=0)return;const y=Y(r.v);
-  svg.appendChild(el('line',{x1:m.l,y1:y,x2:W-m.r,y2:y,stroke:r.color,'stroke-width':1,'stroke-dasharray':'5 4',opacity:.55}));
+  svg.appendChild(el('line',{x1:m.l,y1:y,x2:W-m.r,y2:y,stroke:r.color,'stroke-width':1,'stroke-dasharray':'5 4',opacity:.65}));
   const tx=el('text',{x:m.l+5,y:y-4,fill:r.color,'font-size':10.5,'font-weight':600});tx.textContent=r.label;svg.appendChild(tx);});
  const drawn=series.filter(s=>s.points.length>=2);
+ const pid=svg.id;
+ const defs=el('defs');svg.appendChild(defs);
+ drawn.forEach((s,i)=>{const g=el('linearGradient',{id:pid+'-g'+i,x1:0,y1:0,x2:0,y2:1});
+  g.appendChild(el('stop',{offset:'0%','stop-color':s.color,'stop-opacity':.16}));
+  g.appendChild(el('stop',{offset:'100%','stop-color':s.color,'stop-opacity':0}));defs.appendChild(g);});
+ drawn.forEach((s,i)=>{const ln=s.points.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' L');
+  const area='M'+ln+' L'+X(s.points[s.points.length-1][0]).toFixed(1)+','+Y(0).toFixed(1)+' L'+X(s.points[0][0]).toFixed(1)+','+Y(0).toFixed(1)+' Z';
+  svg.appendChild(el('path',{d:area,fill:'url(#'+pid+'-g'+i+')'}));});
  drawn.forEach(s=>{const d='M'+s.points.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' L');
-  svg.appendChild(el('path',{d,fill:'none',stroke:s.color,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'}));});
+  svg.appendChild(el('path',{d,fill:'none',stroke:s.color,'stroke-width':2.2,'stroke-linejoin':'round','stroke-linecap':'round'}));});
  const ends=drawn.map(s=>({s,x:X(s.points[s.points.length-1][0]),y:Y(s.points[s.points.length-1][1])}));
  ends.sort((a,b)=>a.y-b.y);
  for(let i=1;i<ends.length;i++)if(ends[i].y<ends[i-1].y+13)ends[i].y=ends[i-1].y+13;
- ends.forEach(e=>{const lb=el('text',{x:Math.min(e.x+8,W-6),y:e.y+4,fill:e.s.color,'font-size':11,'font-weight':600});
+ ends.forEach(e=>{const lb=el('text',{x:Math.min(e.x+8,W-6),y:e.y+4,fill:e.s.color,'font-size':11,'font-weight':650});
   lb.textContent=e.s.imsi?tail(e.s.id,4):e.s.ip.split('.').slice(-1)[0];svg.appendChild(lb);});
- const cross=el('line',{y1:m.t,y2:H-m.b,stroke:'#c3c2b7','stroke-width':1,opacity:0});svg.appendChild(cross);
- const dots=drawn.map(s=>{const c=el('circle',{r:3.5,fill:s.color,stroke:'#1a1a19','stroke-width':1.5,opacity:0});svg.appendChild(c);return c;});
+ const cross=el('line',{y1:m.t,y2:H-m.b,stroke:C.base,'stroke-width':1,opacity:0});svg.appendChild(cross);
+ const dots=drawn.map(s=>{const c=el('circle',{r:4,fill:s.color,stroke:C.surface,'stroke-width':2,opacity:0});svg.appendChild(c);return c;});
  const hit=el('rect',{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:'transparent',style:'cursor:crosshair'});svg.appendChild(hit);
  const tip=document.getElementById('tip');
  hit.addEventListener('mousemove',ev=>{const r=svg.getBoundingClientRect();
   let t=tmin+((ev.clientX-r.left)/r.width*W-m.l)/(W-m.l-m.r)*(tmax-tmin);
-  t=Math.max(tmin,Math.min(tmax,t));cross.setAttribute('x1',X(t));cross.setAttribute('x2',X(t));cross.setAttribute('opacity',.85);
+  t=Math.max(tmin,Math.min(tmax,t));cross.setAttribute('x1',X(t));cross.setAttribute('x2',X(t));cross.setAttribute('opacity',.7);
   let html='<div class=tt>'+fmtT(t)+'</div>';
   drawn.forEach((s,i)=>{let b=s.points[0];for(const p of s.points)if(Math.abs(p[0]-t)<Math.abs(b[0]-t))b=p;
    dots[i].setAttribute('cx',X(b[0]));dots[i].setAttribute('cy',Y(b[1]));dots[i].setAttribute('opacity',1);
@@ -383,7 +400,7 @@ function drawLines(svg, series, opts){
 
 function drawCharts(subs){
  const quota=Math.max(0,...subs.map(s=>MB(s.quota))), thr=Math.max(0,...subs.map(s=>MB(s.threshold)));
- const refs=[]; if(thr>0)refs.push({v:thr,color:'#fab219',label:'threshold'}); if(quota>0)refs.push({v:quota,color:'#d03b3b',label:'cap'});
+ const refs=[]; if(thr>0)refs.push({v:thr,color:C.thr,label:'threshold'}); if(quota>0)refs.push({v:quota,color:C.cap,label:'cap'});
  drawLines(document.getElementById('chart-usage'),usageSeries(subs),{height:320,refLines:refs,
   yfmt:v=>v>=1024?(v/1024).toFixed(1)+'G':Math.round(v)+'M',
   tipfmt:v=>v>=1024?(v/1024).toFixed(2)+' GB':v.toFixed(1)+' MB'});
@@ -407,7 +424,7 @@ function render(d){
   w.innerHTML='<span class=sw style="background:'+s.color+'"></span>'+(s.imsi?s.id:s.ip);lg.appendChild(w);});
  drawCharts(d.subscribers);
  const tb=document.getElementById('rows');tb.innerHTML='';
- if(!d.subscribers.length){tb.innerHTML='<tr><td colspan=8 style="color:#898781">no subscribers with a URR installed</td></tr>';return;}
+ if(!d.subscribers.length){tb.innerHTML='<tr><td colspan=8 style="color:#8a8880;padding:16px 12px">no subscribers with a URR installed</td></tr>';return;}
  d.subscribers.forEach(s=>{
   const [cls,lab]=statusPill(s), tr=document.createElement('tr');
   const who=s.imsi?('<span class=who>'+s.id+'<small>'+s.ip+' · URR '+s.urr_id+'</small></span>')
@@ -432,8 +449,8 @@ function sparkline(s){
  const ys=h2.map(p=>MB(p[1])), x0=h2[0][0], x1=h2[h2.length-1][0]||x0+1, ymax=Math.max(...ys,1);
  const X=t=>x1===x0?w:2+(t-x0)/(x1-x0)*(w-4), Y=v=>h-2-v/ymax*(h-4);
  const d='M'+h2.map(p=>X(p[0]).toFixed(1)+','+Y(MB(p[1])).toFixed(1)).join(' L');
- sv.appendChild(el('path',{d:d+` L${X(x1).toFixed(1)},${h-2} L${X(x0).toFixed(1)},${h-2} Z`,fill:s.color,'fill-opacity':.14}));
- sv.appendChild(el('path',{d,fill:'none',stroke:s.color,'stroke-width':1.5}));
+ sv.appendChild(el('path',{d:d+` L${X(x1).toFixed(1)},${h-2} L${X(x0).toFixed(1)},${h-2} Z`,fill:s.color,'fill-opacity':.13}));
+ sv.appendChild(el('path',{d,fill:'none',stroke:s.color,'stroke-width':1.6}));
  return sv;
 }
 
