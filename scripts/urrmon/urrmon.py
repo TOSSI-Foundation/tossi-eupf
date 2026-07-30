@@ -73,12 +73,14 @@ def collect(eupf):
     is the single caller.
     """
     sessions = get_json(eupf + "/api/v1/pfcp_sessions", timeout=6)
+    if not sessions:            # eUPF returns JSON null when it holds no sessions
+        return []
     active = {p.get("PdrInfo", {}).get("Urr1Id", 0)
               for s in sessions for _, p in s.get("PDRs", {}).items()
               if p.get("Ipv4") and p.get("PdrInfo", {}).get("Urr1Id", 0)}
     if not active:
         return []
-    urr = {u["id"]: u for u in get_json(eupf + "/api/v1/urr_map", timeout=14)}
+    urr = {u["id"]: u for u in (get_json(eupf + "/api/v1/urr_map", timeout=14) or [])}
     rows = []
     for s in sessions:
         for _, p in s.get("PDRs", {}).items():
