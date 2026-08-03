@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-urrmon — live per-subscriber 5G data-usage dashboard for eUPF.
+urrmon - live per-subscriber 5G data-usage dashboard for eUPF.
 
 Polls eUPF's REST API (/api/v1/urr_map + /api/v1/pfcp_sessions), keeps a rolling
 time-series per subscriber, and shows subscriber detail + status + data-usage-over-time:
@@ -10,7 +10,7 @@ time-series per subscriber, and shows subscriber detail + status + data-usage-ov
 
 eUPF API URL: --eupf http://<ip>:8080, or $EUPF_API, or auto-resolved via kubectl.
 Optional IMSI labels: --imsi-map <file.json> ({"192.169.117.113":"imsi-...07500"}),
-or an imsi-map.json next to this script. Pure Python stdlib — no dependencies.
+or an imsi-map.json next to this script. Pure Python stdlib - no dependencies.
 """
 import argparse, collections, json, os, subprocess, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 FLAG_VOLTH = 0x01  # volume threshold reached
 FLAG_VOLQU = 0x02  # volume quota reached (capped)
 
-# light-mode categorical palette (validated order) — color follows the subscriber
+# light-mode categorical palette (validated order) - color follows the subscriber
 SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100",
                  "#e87ba4", "#008300", "#4a3aa7", "#e34948"]
 
@@ -69,7 +69,7 @@ def collect(eupf):
     """Join urr_map + pfcp_sessions -> one row per subscriber (UE) with a URR.
 
     Cheap first: /pfcp_sessions tells us which URR ids are in use; only then hit the
-    expensive /urr_map (whole map). Never call this concurrently — the sampler thread
+    expensive /urr_map (whole map). Never call this concurrently - the sampler thread
     is the single caller.
     """
     sessions = get_json(eupf + "/api/v1/pfcp_sessions", timeout=6)
@@ -220,7 +220,7 @@ def watch(eupf, interval, imsi_map):
 # ---------------- web ----------------
 PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
-<title>5G Core NMS — Subscribers</title><style>
+<title>5G Core NMS - Subscribers</title><style>
 :root{color-scheme:light;
  --plane:#f4f5f7; --surface:#ffffff; --surface2:#f7f8fa; --ink:#1a1f29; --ink2:#556; --muted:#98a0ae;
  --grid:#edeef2; --base:#d9dce3; --ring:rgba(30,40,60,.08);
@@ -324,13 +324,13 @@ td.num,th.num{font-variant-numeric:tabular-nums;text-align:right}
   </header>
   <div class=content>
    <div class=stats>
-    <div class="stat blue"><div class=k>Total subscribers</div><div class=v id=t-count>—</div>
+    <div class="stat blue"><div class=k>Total subscribers</div><div class=v id=t-count>-</div>
      <span class=glyph><svg viewBox="0 0 24 24"><circle cx=12 cy=8 r=4/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div>
-    <div class="stat green"><div class=k>Active now</div><div class=v id=t-active>—</div>
+    <div class="stat green"><div class=k>Active now</div><div class=v id=t-active>-</div>
      <span class=glyph><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span></div>
-    <div class="stat amber"><div class=k>Idle</div><div class=v id=t-idle>—</div>
+    <div class="stat amber"><div class=k>Idle</div><div class=v id=t-idle>-</div>
      <span class=glyph><svg viewBox="0 0 24 24"><circle cx=12 cy=12 r=9/><path d="M12 7v5l3 3"/></svg></span></div>
-    <div class="stat red"><div class=k>Capped</div><div class=v id=t-capped>—</div>
+    <div class="stat red"><div class=k>Capped</div><div class=v id=t-capped>-</div>
      <span class=glyph><svg viewBox="0 0 24 24"><circle cx=12 cy=12 r=9/><path d="M8 12h8"/></svg></span></div>
    </div>
 
@@ -464,9 +464,9 @@ function render(d){
   tr.innerHTML='<td><span class=tico>'+UEICON+'</span></td><td>'+who+'</td>'
    +'<td><span class="pill '+cls+'"><span class=d></span>'+lab+'</span></td><td class=spark></td>'
    +'<td class=num>'+fmtMB(s.dl)+'</td><td class=num>'+fmtMB(s.ul)+'</td>'
-   +'<td class=num>'+(now>=0.1?now.toFixed(1)+' Mbps':'—')+'</td><td class=num>'+s.pct.toFixed(0)+'%</td>'
+   +'<td class=num>'+(now>=0.1?now.toFixed(1)+' Mbps':'-')+'</td><td class=num>'+s.pct.toFixed(0)+'%</td>'
    +'<td class=usewrap><div class=meter><span style="width:'+pct+'%;background:'+meterColor(s)+'"></span>'+(thrpct?'<i style="left:'+thrpct+'%"></i>':'')+'</div>'
-     +'<small>'+fmtMB(s.total)+' / '+(s.quota?fmtMB(s.quota):'—')+'</small></td>';
+     +'<small>'+fmtMB(s.total)+' / '+(s.quota?fmtMB(s.quota):'-')+'</small></td>';
   tb.appendChild(tr);tr.querySelector('.spark').appendChild(sparkline(s));});
 }
 document.getElementById('range').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;

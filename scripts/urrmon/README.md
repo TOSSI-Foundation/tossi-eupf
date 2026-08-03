@@ -1,20 +1,20 @@
-# urrmon — live per-subscriber data-usage dashboard for eUPF
+# urrmon - live per-subscriber data-usage dashboard for eUPF
 
 Ships with eUPF (`scripts/urrmon/`). An NMS-style view of every subscriber's
-**data usage over time**, current **used-vs-quota**, and connection **status** —
+**data usage over time**, current **used-vs-quota**, and connection **status** -
 built from the eUPF URR the SMF installs. Two front-ends:
 
-- **Web dashboard** — `urrmon.py --serve` → open `http://<host>:8088`
-- **Terminal** — `urrmon.py --watch` → live table over SSH
+- **Web dashboard** - `urrmon.py --serve` → open `http://<host>:8088`
+- **Terminal** - `urrmon.py --watch` → live table over SSH
 
-Pure Python stdlib — no dependencies, no `pip install`.
+Pure Python stdlib - no dependencies, no `pip install`.
 
 ## What the dashboard shows
 
-- **Stat tiles** — subscriber count, active-now count, total data used.
-- **Data usage over time** — a multi-series line chart (one line per subscriber),
+- **Stat tiles** - subscriber count, active-now count, total data used.
+- **Data usage over time** - a multi-series line chart (one line per subscriber),
   with a dashed **cap** line, legend, end-labels and a hover crosshair/tooltip.
-- **Subscriber table** — IMSI (or IP), a **status pill**
+- **Subscriber table** - IMSI (or IP), a **status pill**
   (`Active` · `Idle` · `THRESHOLD` · `CAPPED`), a per-row **sparkline**, DL / UL,
   and a **used-vs-quota** meter.
 
@@ -50,7 +50,7 @@ python3 urrmon.py --serve         # auto-loads imsi-map.json next to the script
 # or: python3 urrmon.py --serve --imsi-map /path/to/map.json
 ```
 
-`imsi-map.json` is per-session (UE IPs change on re-attach) and is git-ignored —
+`imsi-map.json` is per-session (UE IPs change on re-attach) and is git-ignored -
 regenerate it after (re)attaching UEs. Without it, subscribers show by IP.
 
 ## Notes / follow-ups
