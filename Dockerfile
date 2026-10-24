@@ -1,4 +1,4 @@
-FROM golang:1.22.7-bullseye as builder
+FROM golang:1.22-bookworm AS builder
 
 WORKDIR /app
 
@@ -20,8 +20,16 @@ RUN BPF_CFLAGS="" \
     && BPF_CFLAGS=$BPF_CFLAGS go generate -v ./cmd/...
 RUN CGO_ENABLED=0 go build -v -o bin/eupf ./cmd/
 
-FROM alpine:3.18.5 AS runtime
-LABEL org.opencontainers.image.source="https://github.com/edgecomllc/eupf"
+FROM alpine:3.24 AS runtime
+
+ARG VERSION=dev
+ARG VCS_REF=unknown
+LABEL org.opencontainers.image.version="${VERSION}" \
+    org.opencontainers.image.revision="${VCS_REF}" \
+    org.opencontainers.image.title="eupf" \
+    org.opencontainers.image.description="TOSSI Core eBPF UPF" \
+    org.opencontainers.image.vendor="TOSSI" \
+    org.opencontainers.image.licenses="Apache-2.0"
 
 COPY --from=builder /app/bin/ /app/bin/
 COPY --from=builder /app/cmd/docs/swagger.* /app/
