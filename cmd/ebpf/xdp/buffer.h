@@ -30,7 +30,7 @@
  * (the SMF does this while the UE is idle), the datapath emits the UE address on
  * this ring buffer and drops the packet; the Go control plane debounces these
  * events and sends a PFCP Session Report Request (Downlink Data Report) so the
- * SMF can page the UE. This mirrors SD-Core UPF's notify-over-socket -> DDN
+ * SMF can page the UE. This mirrors the BESS UPF's notify-over-socket -> DDN
  * mechanism (pfcpiface/notifier.go); the difference is eUPF notifies + drops
  * rather than holding the packet in a userspace buffer (a later AF_XDP add-on).
  */

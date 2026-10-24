@@ -14,8 +14,8 @@ deploymentType: deployment
 # deploymentType: statefulset
 
 image:
-  registry: ghcr.io
-  repository: edgecomllc
+  registry: docker.io
+  repository: tossi
   name: eupf
   # Overrides the image tag whose default is the chart appVersion.
   tag: ""

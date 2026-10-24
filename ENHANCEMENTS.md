@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # eUPF-enhanced - enhancement log
 
 This fork adds missing UPF features to **[edgecomllc/eupf](https://github.com/edgecomllc/eupf)**,
-bringing it closer to a full TS 29.244 UPF (the gaps versus SD-Core's `omec-project/upf` /
+bringing it closer to a full TS 29.244 UPF (the gaps versus the BESS UPF /
 OAI-UPF). **Single-branch model:** all enhancements land directly on `main` (one commit per
-feature) - no per-feature branches. Each feature is built, deployed on a **live SD-Core (RKE2)
+feature) - no per-feature branches. Each feature is built, deployed on a **live 5G core (RKE2)
 cluster**, and verified end-to-end before its commit.
 
 - **Forked from:** `edgecomllc/eupf` @ `241af93`
@@ -81,8 +81,8 @@ an `Association Release Request`, tears down the peer's association and all its 
 with an `Association Release Response`.
 
 **Why:** Upstream eUPF ignored this message - a peer's association could only be removed by heartbeat
-timeout. SD-Core / OAI send Association Release for graceful teardown (it's in the gap list vs
-`omec-project/upf`, which has `handleAssociationReleaseRequest`).
+timeout. SMFs such as OAI send Association Release for graceful teardown (it's in the gap list vs
+the BESS UPF, which has `handleAssociationReleaseRequest`).
 
 **Files changed (exactly what, and where):**
 
@@ -95,7 +95,7 @@ timeout. SD-Core / OAI send Association Release for graceful teardown (it's in t
 
 **Verification:**
 - `go test ./cmd/core -run TestAssociationRelease -v` → **PASS** (both tests).
-- Built image deployed on live SD-Core (RKE2); UE `ping 8.8.8.8` = **0% loss** (regression).
+- Built image deployed on live 5G core (RKE2); UE `ping 8.8.8.8` = **0% loss** (regression).
 
 ---
 
@@ -105,7 +105,7 @@ timeout. SD-Core / OAI send Association Release for graceful teardown (it's in t
 and the full URR map is exposed over a new REST endpoint for inspection.
 
 **Why:** Upstream `struct urr_info` held only byte volume (`ul`/`dl`) - no packet count (the `MNOP`
-gap vs `omec-project/upf`, whose BESS FlowMeasure counts packets + bytes). Packet metering is needed
+gap vs the BESS UPF, whose FlowMeasure counts packets + bytes). Packet metering is needed
 for several charging models.
 
 **Files changed (exactly what, and where):**
@@ -168,7 +168,7 @@ infra in the XDP program). Same functional result; ring buffer can be a later op
 - Threshold: `PUT {vol_threshold:200000}` → drove 1 MB → slot0 `flags=1`, **traffic NOT blocked** (threshold reports only).
 - Report path: `go test -run TestUrrReportSend` → **PASS** - a real `SessionReportRequest` (SEID, Usage Report, VOLQU trigger, Volume Measurement) received & parsed on the wire.
 
-*Caveat:* end-to-end receipt at SD-Core's SMF isn't shown here because its `upf-adapter` doesn't
+*Caveat:* end-to-end receipt at the SMF isn't shown here because its `upf-adapter` doesn't
 process unsolicited Session Reports (same component that can't parse heartbeats); the report is
 proven constructed + transmitted correctly by the unit test.
 
@@ -191,7 +191,7 @@ echo_lost=0`.
 **What:** eUPF now implements the PFCP **PFD Management procedure** (TS 29.244 6.2.5): it accepts a
 PFD Management Request, parses **application-id → flow descriptions**, stores them (a request replaces
 the set), replies with a PFD Management Response, and exposes them at **`GET /api/v1/pfds`**. Same
-level as SD-Core's `omec-project/upf` `pfcpiface/pfd.go`. It also advertises the **PFDM** UP-function
+level as the BESS UPF's `pfcpiface/pfd.go`. It also advertises the **PFDM** UP-function
 feature. *(Datapath app-id matching in PDRs is a documented follow-up; this is the control-plane store.)*
 
 **Files:** `cmd/core/pfd.go` (handler + `AppPFD` store + `GetAppPFDs`), `cmd/core/pfd_test.go`,
@@ -211,9 +211,9 @@ rules exactly like an explicit SDF filter. This is the piece that was flagged as
 feature 6, now closed.
 
 **Why:** PFD Management alone is inert until PDRs are actually matched against the provisioned
-filters. SD-Core's `omec-project/upf` resolves app-ids to filters at PDR install; without this eUPF
+filters. the BESS UPF resolves app-ids to filters at PDR install; without this eUPF
 would accept PFDs and ignore them. (DPI-based detection - TLS SNI etc. - remains out of scope for XDP;
-this covers the 5-tuple flow-description form, which is what SD-Core provisions.)
+this covers the 5-tuple flow-description form, which is what the SMF provisions.)
 
 **Files changed:**
 
@@ -290,7 +290,7 @@ no-URR / single-URR traffic was metered into shared slot `0`, and with quota enf
 as a pure sentinel.
 
 **Why:** correctness - cross-session counter pollution and quota leakage. It only "worked" in the
-live test because SD-Core's SMF currently installs no explicit URRs (everything funnelled to slot 0);
+live test because the SMF currently installs no explicit URRs (everything funnelled to slot 0);
 the moment a real URR is installed it would collide with the no-URR sentinel.
 
 **Files changed:**
@@ -330,7 +330,7 @@ uncovered by writing a real-datapath test with a URR id ≥ 1 (metering read bac
 - `go test ./cmd/ebpf -run TestUrrDatapathMeteringAndQuota -v` → **PASS** - real XDP program: 1 DL packet → `urr1 vol=60 pkts=1`; quota=10 → flag set → next packet `XDP_DROP` (counter frozen at 1); reset → metered again; slot-0 quota ignored.
 - Two `TestEntrypoint` DL-forward subtests are flaky in the BPF test container (`bpf_fib_lookup` → `NO_NEIGH`); confirmed **pre-existing** (reproduced on the original code with this change stashed), unrelated to F2.
 - Deployed live on RKE2: ping **0% loss**, `xdp drop=0`.
-- **Now validated live end-to-end** (see F3): with a URR-enabled SD-Core SMF, a real UE's downlink
+- **Now validated live end-to-end** (see F3): with a URR-enabled SMF, a real UE's downlink
   is metered into the SMF-installed URR - proving the wiring works with real PFCP signalling, not
   just the unit test.
 
@@ -358,7 +358,7 @@ a URR and live metering read back as 0.
 **Verification:**
 - `go test ./cmd/ebpf -run TestUrrDatapathSdfPdr -v` → **PASS** (`dlVol=60 dlPkts=1`); it **fails** on
   the pre-fix binary (`dlPkts=0`). `TestUrrDatapathMeteringAndQuota` (no-SDF) still passes.
-- **Live end-to-end** on RKE2 with a URR-enabled SD-Core SMF (see the SMF's `URR-SUPPORT.md`):
+- **Live end-to-end** on RKE2 with a URR-enabled SMF (see the SMF's `URR-SUPPORT.md`):
   the DL PDR carried `Urr1Id=1`; a real UE download **metered** into URR slot 1
   (`dl_vol` 196 → 5,242,915), crossed the **5 MiB quota** → `flags=3` (VOLTH+VOLQU) → subsequent
   downloads **blocked (0 bytes)**; resetting the quota **resumed** the download (5 MB).
@@ -369,16 +369,16 @@ a URR and live metering read back as 0.
 now notifies the SMF so it can page the UE, instead of silently dropping. Because the XDP fast path
 cannot hold packets, this is **notify-and-drop**: the datapath emits the UE address on a ring buffer
 and drops the packet; the Go control plane debounces and sends a PFCP **Session Report Request** with
-a **Downlink Data Report** (`ReportType` DLDR + `DownlinkDataReport(PDRID)`). Mirrors SD-Core UPF's
+a **Downlink Data Report** (`ReportType` DLDR + `DownlinkDataReport(PDRID)`). Mirrors the BESS UPF's
 `pfcpiface/notifier.go` → DDN (`handleDigestReport`). Holding packets in a userspace AF_XDP buffer for
 lossless first-packet delivery is a documented follow-up (roadmap 12).
 
-**Why:** idle-mode UE support - the largest remaining functional gap vs SD-Core. Upstream eUPF just
+**Why:** idle-mode UE support - the largest remaining functional gap vs the BESS UPF. Upstream eUPF just
 dropped BUFF traffic (the datapath only ever forwarded `FORW`), so an idle UE's downlink was lost with
 no paging. eUPF now drives the paging trigger.
 
 **Design note:** notify-and-drop is spec-acceptable (0-packet buffering; the peer retransmits after
-the UE is paged) and fits XDP without a slow-path packet store. SD-Core buffers in BESS because BESS
+the UE is paged) and fits XDP without a slow-path packet store. The BESS UPF buffers because BESS
 is already userspace; eUPF pays an XDP→userspace handoff only for this rare idle-UE case, leaving the
 fast path for active traffic untouched.
 

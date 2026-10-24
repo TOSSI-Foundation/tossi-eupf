@@ -1,17 +1,13 @@
-# eUPF - eBPF/XDP 5G UPF with URR Usage Metering *(enhanced release)*
+# eUPF - TOSSI Core eBPF/XDP UPF with URR usage metering
 
-An **eBPF/XDP** User Plane Function for 5G, integrated with **SD-Core** and extended with
-**URR (Usage Reporting)** - subscriber data is metered and **capped in the kernel fast
-path**. This is an enhanced fork of upstream [edgecomllc/eupf](https://github.com/edgecomllc/eupf);
-the original project README is preserved as [`README-upstream.md`](README-upstream.md), and
-the full change log is in [`ENHANCEMENTS.md`](ENHANCEMENTS.md).
-
-> Part of the **SD-Core × eUPF** integration. Companion SMF fork:
-> [TOSSI-Foundation/sdcore-smf](https://github.com/TOSSI-Foundation/sdcore-smf).
+The **eBPF/XDP** User Plane Function of TOSSI Core, extended with **URR (Usage
+Reporting)**: subscriber data is metered and **capped in the kernel fast path**. TOSSI Core
+can run this UPF or the BESS UPF (`core.upf.type` in the deployment). The SMF side of URR
+lives in the TOSSI Core SMF. The full change log is in [`ENHANCEMENTS.md`](ENHANCEMENTS.md).
 
 ---
 
-## What this fork adds
+## What TOSSI adds
 
 - **URR metering + quota enforcement** in XDP - per-session byte/packet counting; on hitting
   the volume quota the datapath **drops traffic in-kernel** (`XDP_DROP`).
@@ -48,7 +44,7 @@ flowchart LR
     PFCP["PFCP :8805 / REST :8080"] -->|"bpf map update"| MAPS[("eBPF maps: PDR/FAR/QER/URR")]
   end
   MAPS -. read per packet .-> XDP
-  SMF["SD-Core SMF"] -->|"N4 · PFCP (via upf-adapter)"| PFCP
+  SMF["TOSSI Core SMF"] -->|"N4 · PFCP"| PFCP
   classDef k fill:#e7f0fc,stroke:#3b6fd4,color:#0b2545;
   class XDP,P,PDR,QER,URR,FAR k
 ```
@@ -60,12 +56,16 @@ Per-packet order (from `cmd/ebpf/xdp/n3n6_entrypoint.c`):
 
 **Build the image** (self-contained; clang/llvm/libbpf/Go inside the builder):
 ```bash
-docker build -t eupf:dev .
+docker build -t tossi/eupf:<tag> .
 ```
 
-**Deploy on Kubernetes** (Helm chart in `.deploy/helm/eupf`, chart `0.5.0`):
+**Deploy with TOSSI Core**: set `core.upf.type: eupf` in the deployment variables; the core
+role installs the chart, the headless `upf` Service and the node N6 setup. The standalone
+kit (values, Service, `n6-setup.sh`) is in [`deploy/tossi`](deploy/tossi).
+
+**Deploy on Kubernetes directly** (Helm chart in `.deploy/helm/eupf`):
 ```bash
-helm install eupf .deploy/helm/eupf -n <ns> --set image.repository=eupf --set image.tag=dev
+helm install eupf .deploy/helm/eupf -n <ns> --set image.tag=<tag>
 ```
 Common runtime flags: `--attach <native|generic>`, `--nodeid <ip>`, `--n3addr <ip>`,
 `--ftup`, `--teidpool <n>`. REST API on `:8080`, PFCP on `:8805`, Prometheus on `:9090`.
@@ -94,13 +94,11 @@ Drive downlink traffic through a UE: usage climbs → crosses the threshold → 
 
 ## Credits
 
-Built on **eUPF** by **edgecomllc** - https://github.com/edgecomllc/eupf. Thanks to the eUPF
-project and its maintainers for the eBPF/XDP UPF this work extends. This repository is an
-enhanced fork; the upstream README is preserved as [`README-upstream.md`](README-upstream.md),
-and its Apache-2.0 license is retained.
+Based on **eUPF** by Edgecom LLC, https://github.com/edgecomllc/eupf (Apache-2.0). The
+upstream README is kept as [`README-upstream.md`](README-upstream.md) and the upstream
+copyright notices and license are retained.
 
 ## References
 - Upstream eUPF - https://github.com/edgecomllc/eupf
-- SD-Core - https://github.com/omec-project · aether-onramp - https://github.com/opennetworkinglab/aether-onramp
 - 3GPP **TS 29.244** (PFCP: PDR/FAR/QER/URR)
 - Change log: [`ENHANCEMENTS.md`](ENHANCEMENTS.md) · Upstream README: [`README-upstream.md`](README-upstream.md)

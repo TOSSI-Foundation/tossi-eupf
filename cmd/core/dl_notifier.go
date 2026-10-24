@@ -18,7 +18,7 @@ import (
 	"github.com/wmnsk/go-pfcp/message"
 )
 
-// dlNotifyDebounce rate-limits Downlink Data Reports per UE (SD-Core uses a
+// dlNotifyDebounce rate-limits Downlink Data Reports per UE (the BESS UPF uses a
 // similar notification interval in pfcpiface/notifier.go).
 const dlNotifyDebounce = 5 * time.Second
 

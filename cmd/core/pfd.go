@@ -30,7 +30,7 @@ type AppPFD struct {
 // (TS 29.244 6.2.5): it stores the application-ID -> flow-description mappings
 // the SMF provisions. A request replaces the full set. (Datapath enforcement of
 // app-id matching in PDRs is a follow-up; this is the control-plane store, at the
-// same level as SD-Core's omec-project/upf pfcpiface/pfd.go.)
+// same level as the BESS UPF's pfcpiface/pfd.go.)
 func HandlePfcpPFDManagementRequest(conn *PfcpConnection, msg message.Message, addr string) (resp message.Message, err error) {
 	req, ok := msg.(*message.PFDManagementRequest)
 	if !ok {

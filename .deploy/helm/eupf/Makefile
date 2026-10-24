@@ -1,4 +1,4 @@
-HELM_REGISTRY?=oci://ghcr.io/edgecomllc/charts
+HELM_REGISTRY?=
 HELM_PACKAGE_NAME?=$(notdir $(CURDIR))
 HELM_PACKAGE_VERSION?=$(shell cat Chart.yaml | grep ^version | awk -F ": " '{ print $$2}')
 

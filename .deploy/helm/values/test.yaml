@@ -4,7 +4,7 @@ replicaCount: 1
 
 image:
   registry: ghcr.io
-  repository: edgecomllc
+  repository: tossi
   name: eupf
   tag: ""
 
