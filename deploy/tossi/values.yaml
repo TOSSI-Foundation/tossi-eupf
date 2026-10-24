@@ -1,0 +1,57 @@
+# eUPF for TOSSI Core on RKE2. Based on the TOSSI-Foundation eUPF RKE2 values.
+image:
+  registry: docker.io
+  repository: tossi
+  name: eupf
+  tag: "TAG"
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+deploymentStrategy:
+  type: Recreate
+deploymentType: deployment
+
+# Mount bpffs/debugfs, then run eUPF on the pod interface in generic XDP mode.
+# --ftup: the SMF asks the UPF to choose F-TEIDs.
+# --hbretries/--hbinterval: keep the PFCP association up without heartbeat replies.
+command:
+  - /bin/sh
+  - -c
+  - |
+    /bin/mount | /bin/grep -q /sys/fs/bpf      || /bin/mount bpffs /sys/fs/bpf -t bpf
+    /bin/mount | /bin/grep -q /sys/kernel/debug || /bin/mount debugfs /sys/kernel/debug -t debugfs
+    IP=$(hostname -i 2>/dev/null | awk '{print $1}')
+    [ -z "$IP" ] && IP=$(ip -4 addr show eth0 | awk '/inet /{print $2}' | cut -d/ -f1)
+    echo "[eupf] pod IP $IP"
+    exec /app/bin/eupf --iface eth0 --attach generic --paddr :8805 \
+         --nodeid "$IP" --n3addr "$IP" --loglvl info \
+         --hbretries 4294967295 --hbinterval 60 \
+         --ftup --teidpool 65535
+args: []
+
+securityContext:
+  privileged: true
+podSecurityContext:
+  sysctls:
+    - name: net.ipv4.ip_forward
+      value: "1"
+volumes:
+  - name: sys
+    hostPath:
+      path: /sys
+volumeMounts:
+  - name: sys
+    mountPath: /sys
+    readOnly: false
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources:
+  limits: { cpu: "1", memory: 512Mi }
+  requests: { cpu: "200m", memory: 128Mi }
+
+bird: { enabled: false }
+xdpProgrammInstall: { enabled: false }
+metrics: { enabled: false }

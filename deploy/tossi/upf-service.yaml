@@ -1,0 +1,16 @@
+# Headless "upf" Service: the slice config names the UPF "upf", and DNS must
+# return the eUPF pod IP itself because that is its PFCP node id.
+apiVersion: v1
+kind: Service
+metadata:
+  name: upf
+  namespace: aether-5gc
+  labels: { app: eupf }
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: eupf
+    app.kubernetes.io/instance: eupf
+  ports:
+    - { name: pfcp, protocol: UDP, port: 8805, targetPort: 8805 }
+    - { name: gtpu, protocol: UDP, port: 2152, targetPort: 2152 }
