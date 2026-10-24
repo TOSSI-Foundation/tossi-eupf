@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Headless "upf" Service: the slice config names the UPF "upf", and DNS must
 # return the eUPF pod IP itself because that is its PFCP node id.
 apiVersion: v1

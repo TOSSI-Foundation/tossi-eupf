@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # urrmon - live per-subscriber data-usage dashboard for eUPF
 
 Ships with eUPF (`scripts/urrmon/`). An NMS-style view of every subscriber's

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # n6-setup.sh: route the UE pool to the eUPF pod and NAT it out of the node.
 # eUPF does no NAT, and XDP bypasses in-pod iptables, so the node does it.
 # Re-run after every eUPF pod restart (the pod IP changes on Canal). Run as root.

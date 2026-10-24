@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # eUPF for TOSSI Core on RKE2. Based on the TOSSI-Foundation eUPF RKE2 values.
 image:
   registry: docker.io

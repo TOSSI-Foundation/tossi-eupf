@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Build imsi-map.json ({ ue_ip: imsi }) from the running UERANSIM UEs, so the
 # dashboard can label subscribers by IMSI instead of raw IP. Re-run after (re)attach,
 # since UE IPs change per session. Needs the UEs running in the 'ran' netns.

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # eUPF-enhanced - enhancement log
 
 This fork adds missing UPF features to **[edgecomllc/eupf](https://github.com/edgecomllc/eupf)**,
