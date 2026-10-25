@@ -7,7 +7,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: upf
-  namespace: aether-5gc
+  namespace: tossi-core
   labels: { app: eupf }
 spec:
   clusterIP: None
