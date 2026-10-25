@@ -38,7 +38,7 @@ def resolve_eupf():
         env.setdefault("KUBECONFIG", "/home/ubuntu/.kube/config")
         env.setdefault("PATH", env.get("PATH", "") + ":/var/lib/rancher/rke2/bin")
         ip = subprocess.check_output(
-            ["kubectl", "-n", "aether-5gc", "get", "pod",
+            ["kubectl", "-n", "tossi-core", "get", "pod",
              "-l", "app.kubernetes.io/name=eupf",
              "--field-selector", "status.phase=Running",
              "-o", "jsonpath={.items[0].status.podIP}"],

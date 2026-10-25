@@ -38,7 +38,7 @@ python3 urrmon.py --watch [--interval 5]
 ```
 
 **eUPF API URL** comes from (in order): `--eupf http://<ip>:8080`, the `$EUPF_API`
-env var, or auto-resolution via `kubectl` (the running eUPF pod in `aether-5gc`).
+env var, or auto-resolution via `kubectl` (the running eUPF pod in `tossi-core`).
 
 ```bash
 EUPF_API=http://10.42.0.164:8080 python3 urrmon.py --serve

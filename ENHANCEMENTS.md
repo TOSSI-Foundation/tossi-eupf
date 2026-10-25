@@ -29,8 +29,8 @@ docker build -t eupf:dev-<feature> .
 # load into the RKE2 cluster's containerd
 docker save eupf:dev-<feature> | sudo /var/lib/rancher/rke2/bin/ctr -n k8s.io images import -
 # deploy
-kubectl -n aether-5gc set image deploy/eupf eupf=docker.io/library/eupf:dev-<feature>
-kubectl -n aether-5gc patch deploy eupf --type=json \
+kubectl -n tossi-core set image deploy/eupf eupf=docker.io/library/eupf:dev-<feature>
+kubectl -n tossi-core patch deploy eupf --type=json \
   -p='[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"Never"}]'
 # after rollout: re-point node route to the new pod IP + restart upf-adapter then smf to re-associate
 # unit tests run inside the build toolchain image:
