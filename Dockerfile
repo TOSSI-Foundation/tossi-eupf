@@ -9,9 +9,9 @@ RUN apt update \
 
 RUN go install github.com/swaggo/swag/cmd/swag@v1.8.12
 
-# Tossi-libs (go.mod: replace => ../../Tossi-libs) is a second input of the build:
+# Tossi-libs (go.mod: replace => ../tossi-libs) is a second input of the build:
 #   docker build --build-context tossilibs=<path to Tossi-libs> ...
-COPY --from=tossilibs . /Tossi-libs
+COPY --from=tossilibs . /tossi-libs
 COPY go.mod go.sum ./
 COPY cmd cmd
 
