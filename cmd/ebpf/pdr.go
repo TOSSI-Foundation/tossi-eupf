@@ -52,7 +52,7 @@ func PreprocessPdrWithSdf(lookup func(interface{}, interface{}) error, key inter
 }
 
 func (bpfObjects *BpfObjects) PutPdrUplink(teid uint32, pdrInfo PdrInfo) error {
-	log.Debug().Msgf("EBPF: Put PDR Uplink: teid=%d, pdrInfo=%+v", teid, pdrInfo)
+	log.Debug().Interface("teid", teid).Interface("pdr", pdrInfo).Msg("Uplink PDR written to the datapath")
 	var pdrToStore IpEntrypointPdrInfo
 	var err error
 	if pdrInfo.SdfFilter != nil {
@@ -66,7 +66,7 @@ func (bpfObjects *BpfObjects) PutPdrUplink(teid uint32, pdrInfo PdrInfo) error {
 }
 
 func (bpfObjects *BpfObjects) PutPdrDownlink(ipv4 net.IP, pdrInfo PdrInfo) error {
-	log.Debug().Msgf("EBPF: Put PDR Downlink: ipv4=%s, pdrInfo=%+v", ipv4, pdrInfo)
+	log.Debug().Stringer("ue_ip", ipv4).Interface("pdr", pdrInfo).Msg("Downlink PDR written to the datapath")
 	var pdrToStore IpEntrypointPdrInfo
 	var err error
 	if pdrInfo.SdfFilter != nil {
@@ -80,7 +80,7 @@ func (bpfObjects *BpfObjects) PutPdrDownlink(ipv4 net.IP, pdrInfo PdrInfo) error
 }
 
 func (bpfObjects *BpfObjects) UpdatePdrUplink(teid uint32, pdrInfo PdrInfo) error {
-	log.Debug().Msgf("EBPF: Update PDR Uplink: teid=%d, pdrInfo=%+v", teid, pdrInfo)
+	log.Debug().Interface("teid", teid).Interface("pdr", pdrInfo).Msg("Uplink PDR updated in the datapath")
 	var pdrToStore IpEntrypointPdrInfo
 	var err error
 	if pdrInfo.SdfFilter != nil {
@@ -94,7 +94,7 @@ func (bpfObjects *BpfObjects) UpdatePdrUplink(teid uint32, pdrInfo PdrInfo) erro
 }
 
 func (bpfObjects *BpfObjects) UpdatePdrDownlink(ipv4 net.IP, pdrInfo PdrInfo) error {
-	log.Debug().Msgf("EBPF: Update PDR Downlink: ipv4=%s, pdrInfo=%+v", ipv4, pdrInfo)
+	log.Debug().Stringer("ue_ip", ipv4).Interface("pdr", pdrInfo).Msg("Downlink PDR updated in the datapath")
 	var pdrToStore IpEntrypointPdrInfo
 	var err error
 	if pdrInfo.SdfFilter != nil {
@@ -108,17 +108,17 @@ func (bpfObjects *BpfObjects) UpdatePdrDownlink(ipv4 net.IP, pdrInfo PdrInfo) er
 }
 
 func (bpfObjects *BpfObjects) DeletePdrUplink(teid uint32) error {
-	log.Debug().Msgf("EBPF: Delete PDR Uplink: teid=%d", teid)
+	log.Debug().Interface("teid", teid).Msg("Uplink PDR removed from the datapath")
 	return bpfObjects.PdrMapTeidIp4.Delete(teid)
 }
 
 func (bpfObjects *BpfObjects) DeletePdrDownlink(ipv4 net.IP) error {
-	log.Debug().Msgf("EBPF: Delete PDR Downlink: ipv4=%s", ipv4)
+	log.Debug().Stringer("ue_ip", ipv4).Msg("Downlink PDR removed from the datapath")
 	return bpfObjects.PdrMapDownlinkIp4.Delete(ipv4)
 }
 
 func (bpfObjects *BpfObjects) PutDownlinkPdrIp6(ipv6 net.IP, pdrInfo PdrInfo) error {
-	log.Debug().Msgf("EBPF: Put PDR Ipv6 Downlink: ipv6=%s, pdrInfo=%+v", ipv6, pdrInfo)
+	log.Debug().Stringer("ue_ipv6", ipv6).Interface("pdr", pdrInfo).Msg("Downlink IPv6 PDR written to the datapath")
 	var pdrToStore IpEntrypointPdrInfo
 	var err error
 	if pdrInfo.SdfFilter != nil {
@@ -132,7 +132,7 @@ func (bpfObjects *BpfObjects) PutDownlinkPdrIp6(ipv6 net.IP, pdrInfo PdrInfo) er
 }
 
 func (bpfObjects *BpfObjects) UpdateDownlinkPdrIp6(ipv6 net.IP, pdrInfo PdrInfo) error {
-	log.Debug().Msgf("EBPF: Update PDR Ipv6 Downlink: ipv6=%s, pdrInfo=%+v", ipv6, pdrInfo)
+	log.Debug().Stringer("ue_ipv6", ipv6).Interface("pdr", pdrInfo).Msg("Downlink IPv6 PDR updated in the datapath")
 	var pdrToStore IpEntrypointPdrInfo
 	var err error
 	if pdrInfo.SdfFilter != nil {
@@ -146,7 +146,7 @@ func (bpfObjects *BpfObjects) UpdateDownlinkPdrIp6(ipv6 net.IP, pdrInfo PdrInfo)
 }
 
 func (bpfObjects *BpfObjects) DeleteDownlinkPdrIp6(ipv6 net.IP) error {
-	log.Debug().Msgf("EBPF: Delete PDR Ipv6 Downlink: ipv6=%s", ipv6)
+	log.Debug().Stringer("ue_ipv6", ipv6).Msg("Downlink IPv6 PDR removed from the datapath")
 	return bpfObjects.PdrMapDownlinkIp6.Delete(ipv6)
 }
 
@@ -176,17 +176,17 @@ func (bpfObjects *BpfObjects) NewFar(farInfo FarInfo) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	log.Debug().Msgf("EBPF: Put FAR: internalId=%d, farInfo=%+v", internalId, farInfo)
+	log.Debug().Interface("far_id", internalId).Interface("far", farInfo).Msg("FAR written to the datapath")
 	return internalId, bpfObjects.FarMap.Put(internalId, unsafe.Pointer(&farInfo))
 }
 
 func (bpfObjects *BpfObjects) UpdateFar(internalId uint32, farInfo FarInfo) error {
-	log.Debug().Msgf("EBPF: Update FAR: internalId=%d, farInfo=%+v", internalId, farInfo)
+	log.Debug().Interface("far_id", internalId).Interface("far", farInfo).Msg("FAR updated in the datapath")
 	return bpfObjects.FarMap.Update(internalId, unsafe.Pointer(&farInfo), ebpf.UpdateExist)
 }
 
 func (bpfObjects *BpfObjects) DeleteFar(intenalId uint32) error {
-	log.Debug().Msgf("EBPF: Delete FAR: intenalId=%d", intenalId)
+	log.Debug().Interface("far_id", intenalId).Msg("FAR removed from the datapath")
 	bpfObjects.ReleaseFAR(intenalId)
 	return bpfObjects.FarMap.Update(intenalId, unsafe.Pointer(&FarInfo{}), ebpf.UpdateExist)
 }
@@ -206,17 +206,17 @@ func (bpfObjects *BpfObjects) NewQer(qerInfo QerInfo) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	log.Debug().Msgf("EBPF: Put QER: internalId=%d, qerInfo=%+v", internalId, qerInfo)
+	log.Debug().Interface("qer_id", internalId).Interface("qer", qerInfo).Msg("QER written to the datapath")
 	return internalId, bpfObjects.QerMap.Put(internalId, unsafe.Pointer(&qerInfo))
 }
 
 func (bpfObjects *BpfObjects) UpdateQer(internalId uint32, qerInfo QerInfo) error {
-	log.Debug().Msgf("EBPF: Update QER: internalId=%d, qerInfo=%+v", internalId, qerInfo)
+	log.Debug().Interface("qer_id", internalId).Interface("qer", qerInfo).Msg("QER updated in the datapath")
 	return bpfObjects.QerMap.Update(internalId, unsafe.Pointer(&qerInfo), ebpf.UpdateExist)
 }
 
 func (bpfObjects *BpfObjects) DeleteQer(internalId uint32) error {
-	log.Debug().Msgf("EBPF: Delete QER: internalId=%d", internalId)
+	log.Debug().Interface("qer_id", internalId).Msg("QER removed from the datapath")
 	bpfObjects.ReleaseQER(internalId)
 	return bpfObjects.QerMap.Update(internalId, unsafe.Pointer(&QerInfo{}), ebpf.UpdateExist)
 }
@@ -244,17 +244,17 @@ func (bpfObjects *BpfObjects) NewUrr(urrInfo UrrInfo) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	log.Debug().Msgf("EBPF: Put URR: internalId=%d, urrInfo=%+v", internalId, urrInfo)
+	log.Debug().Interface("urr_id", internalId).Interface("urr", urrInfo).Msg("URR written to the datapath")
 	return internalId, bpfObjects.UrrMap.Put(internalId, unsafe.Pointer(&urrInfo))
 }
 
 func (bpfObjects *BpfObjects) UpdateUrr(internalId uint32, urrInfo UrrInfo) error {
-	log.Debug().Msgf("EBPF: Update URR: internalId=%d, urrInfo=%+v", internalId, urrInfo)
+	log.Debug().Interface("urr_id", internalId).Interface("urr", urrInfo).Msg("URR updated in the datapath")
 	return bpfObjects.UrrMap.Update(internalId, unsafe.Pointer(&urrInfo), ebpf.UpdateExist)
 }
 
 func (bpfObjects *BpfObjects) DeleteUrr(internalId uint32) (error, UrrInfo) {
-	log.Debug().Msgf("EBPF: Delete URR: internalId=%d", internalId)
+	log.Debug().Interface("urr_id", internalId).Msg("URR removed from the datapath")
 	urrInfo := UrrInfo{}
 	if err := bpfObjects.UrrMap.Lookup(internalId, unsafe.Pointer(&urrInfo)); err != nil {
 		return err, UrrInfo{}

@@ -63,12 +63,12 @@ func (connection *PfcpConnection) GetAssociation(assocAddr string) *NodeAssociat
 func NewPfcpConnection(addr string, nodeId string, n3Ip string, n9Ip string, mapOperations ebpf.ForwardingPlaneController, resourceManager *service.ResourceManager) (*PfcpConnection, error) {
 	udpAddr, err := net.ResolveUDPAddr("udp", addr)
 	if err != nil {
-		log.Warn().Msgf("Can't resolve UDP address: %s", err.Error())
+		log.Warn().Err(err).Msg("PFCP address could not be resolved")
 		return nil, err
 	}
 	udpConn, err := net.ListenUDP("udp", udpAddr)
 	if err != nil {
-		log.Warn().Msgf("Can't listen UDP address: %s", err.Error())
+		log.Warn().Err(err).Msg("PFCP socket could not be opened")
 		return nil, err
 	}
 
@@ -81,7 +81,7 @@ func NewPfcpConnection(addr string, nodeId string, n3Ip string, n9Ip string, map
 		return nil, fmt.Errorf("failed to parse N9 IP address ID: %s", n9Ip)
 	}
 
-	log.Info().Msgf("Starting PFCP connection: %v with Node ID: %v, N3 address: %v, N9 address: %v", udpAddr, nodeId, n3Addr, n9Addr)
+	log.Info().Stringer("pfcp_addr", udpAddr).Str("node_id", nodeId).Stringer("n3_addr", n3Addr).Stringer("n9_addr", n9Addr).Msg("PFCP server starting")
 
 	featuresOctets := []uint8{0, 0, 0}
 	featuresOctets[1] = setBit(featuresOctets[1], 0)
@@ -134,11 +134,11 @@ func (connection *PfcpConnection) Run() {
 				if err.(*net.OpError).Timeout() {
 					continue
 				}
-				log.Warn().Msgf("Error reading from UDP socket: %s", err.Error())
+				log.Warn().Err(err).Msg("PFCP socket read failed")
 				time.Sleep(1 * time.Second)
 				continue
 			}
-			log.Debug().Msgf("Received %d bytes from %s", n, addr)
+			log.Debug().Interface("bytes", n).Stringer("smf_addr", addr).Msg("PFCP message received")
 			connection.Handle(buf[:n], addr)
 		}
 	}
@@ -155,7 +155,7 @@ func (connection *PfcpConnection) Receive(b []byte) (n int, addr *net.UDPAddr, e
 func (connection *PfcpConnection) Handle(b []byte, addr *net.UDPAddr) {
 	err := connection.pfcpHandlerMap.Handle(connection, b, addr)
 	if err != nil {
-		log.Warn().Msgf("Error handling PFCP message: %s", err.Error())
+		log.Warn().Err(err).Msg("PFCP message not handled")
 	}
 }
 
@@ -166,11 +166,11 @@ func (connection *PfcpConnection) Send(b []byte, addr *net.UDPAddr) (int, error)
 func (connection *PfcpConnection) SendMessage(msg message.Message, addr *net.UDPAddr) error {
 	responseBytes := make([]byte, msg.MarshalLen())
 	if err := msg.MarshalTo(responseBytes); err != nil {
-		log.Warn().Msg(err.Error())
+		log.Warn().Err(err).Str("type", msg.MessageTypeName()).Stringer("smf_addr", addr).Msg("PFCP message could not be encoded")
 		return err
 	}
 	if _, err := connection.Send(responseBytes, addr); err != nil {
-		log.Warn().Msg(err.Error())
+		log.Warn().Err(err).Str("type", msg.MessageTypeName()).Stringer("smf_addr", addr).Msg("PFCP message not sent")
 		return err
 	}
 	return nil
@@ -187,7 +187,7 @@ func (connection *PfcpConnection) RefreshAssociations() {
 // DeleteAssociation deletes an association and all sessions associated with it.
 func (connection *PfcpConnection) DeleteAssociation(assocAddr string) {
 	assoc := connection.GetAssociation(assocAddr)
-	log.Info().Msgf("Pruning expired node association: %s", assocAddr)
+	log.Info().Str("smf_addr", assocAddr).Msg("Expired PFCP association removed")
 	for sessionId, session := range assoc.Sessions {
 		log.Info().Msgf("Deleting session: %d", sessionId)
 		connection.DeleteSession(session)
@@ -257,14 +257,14 @@ func (connector *DefaultAssociationConnector) sendAssociationSetupRequest(connec
 		ie.NewRecoveryTimeStamp(connection.RecoveryTimestamp),
 		ie.NewUPFunctionFeatures(connection.featuresOctets[:]...),
 	)
-	log.Info().Msgf("Sent Association Setup Request to: %s", associationAddr)
+	log.Info().Str("smf_addr", associationAddr).Msg("PFCP association setup request sent to the SMF")
 
 	udpAddr, err := net.ResolveUDPAddr("udp", associationAddr+":8805")
 	if err != nil {
-		log.Error().Msgf("Failed to resolve udp address from PFCP peer address %s. Error: %s\n", associationAddr, err.Error())
+		log.Error().Str("smf_addr", associationAddr).Err(err).Msg("SMF address could not be resolved")
 		return
 	}
 	if err := connection.SendMessage(AssociationSetupRequest, udpAddr); err != nil {
-		log.Info().Msgf("Failed to send Association Setup Request: %s\n", err.Error())
+		log.Warn().Err(err).Msg("PFCP association setup request not sent")
 	}
 }

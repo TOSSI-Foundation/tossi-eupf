@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"net"
 	"time"
 
@@ -15,10 +16,10 @@ type PfcpFunc func(conn *PfcpConnection, msg message.Message, addr string) (mess
 type PfcpHandlerMap map[uint8]PfcpFunc
 
 func (handlerMap PfcpHandlerMap) Handle(conn *PfcpConnection, buf []byte, addr *net.UDPAddr) error {
-	log.Debug().Msgf("Handling PFCP message from %s", addr)
+	log.Debug().Stringer("smf_addr", addr).Msg("Handling a PFCP message")
 	incomingMsg, err := message.Parse(buf)
 	if err != nil {
-		log.Warn().Msgf("Ignored undecodable message: %x, error: %s", buf, err)
+		log.Warn().Hex("message", buf).Err(err).Msg("Undecodable PFCP message ignored")
 		return err
 	}
 	PfcpMessageRx.WithLabelValues(incomingMsg.MessageTypeName()).Inc()
@@ -28,7 +29,7 @@ func (handlerMap PfcpHandlerMap) Handle(conn *PfcpConnection, buf []byte, addr *
 		stringIpAddr := addr.IP.String()
 		outgoingMsg, err := handler(conn, incomingMsg, stringIpAddr)
 		if err != nil {
-			log.Warn().Msgf("Error handling PFCP message: %s", err.Error())
+			log.Warn().Err(err).Msg("PFCP message not handled")
 			return err
 		}
 		duration := time.Since(startTime)
@@ -40,7 +41,7 @@ func (handlerMap PfcpHandlerMap) Handle(conn *PfcpConnection, buf []byte, addr *
 		}
 		return nil
 	} else {
-		log.Warn().Msgf("Got unexpected message %s: %s, from: %s", incomingMsg.MessageTypeName(), incomingMsg, addr)
+		log.Warn().Str("type", incomingMsg.MessageTypeName()).Str("message", fmt.Sprint(incomingMsg)).Stringer("smf_addr", addr).Msg("Unexpected PFCP message")
 	}
 	return nil
 }
@@ -53,9 +54,9 @@ func setBit(n uint8, pos uint) uint8 {
 // https://www.etsi.org/deliver/etsi_ts/129200_129299/129244/16.04.00_60/ts_129244v160400p.pdf page 95
 func HandlePfcpAssociationSetupRequest(conn *PfcpConnection, msg message.Message, addr string) (message.Message, error) {
 	asreq := msg.(*message.AssociationSetupRequest)
-	log.Info().Msgf("Got Association Setup Request from: %s", addr)
+	log.Info().Str("smf_addr", addr).Msg("PFCP association setup request received")
 	if asreq.NodeID == nil {
-		log.Warn().Msgf("Got Association Setup Request without NodeID from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup request has no node ID")
 		// Reject with cause
 
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEMissing)).Inc()
@@ -68,7 +69,7 @@ func HandlePfcpAssociationSetupRequest(conn *PfcpConnection, msg message.Message
 	// Get NodeID
 	remoteNodeID, err := asreq.NodeID.NodeID()
 	if err != nil {
-		log.Warn().Msgf("Got Association Setup Request with invalid NodeID from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup request has an invalid node ID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEIncorrect)).Inc()
 		asres := message.NewAssociationSetupResponse(asreq.SequenceNumber,
 			ie.NewCause(ie.CauseMandatoryIEIncorrect),
@@ -78,7 +79,7 @@ func HandlePfcpAssociationSetupRequest(conn *PfcpConnection, msg message.Message
 
 	// Recovery Time Stamp
 	if asreq.RecoveryTimeStamp == nil {
-		log.Warn().Msgf("Got Association Setup Request without RecoveryTimeStamp from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup request has no recovery timestamp")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEMissing)).Inc()
 		asres := message.NewAssociationSetupResponse(asreq.SequenceNumber,
 			ie.NewCause(ie.CauseMandatoryIEMissing),
@@ -87,7 +88,7 @@ func HandlePfcpAssociationSetupRequest(conn *PfcpConnection, msg message.Message
 	}
 	_, err = asreq.RecoveryTimeStamp.RecoveryTimeStamp()
 	if err != nil {
-		log.Warn().Msgf("Got Association Setup Request with invalid RecoveryTimeStamp from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup request has an invalid recovery timestamp")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEIncorrect)).Inc()
 		asres := message.NewAssociationSetupResponse(asreq.SequenceNumber,
 			ie.NewCause(ie.CauseMandatoryIEIncorrect),
@@ -104,16 +105,16 @@ func HandlePfcpAssociationSetupRequest(conn *PfcpConnection, msg message.Message
 	conn.associationMutex.Lock()
 	defer conn.associationMutex.Unlock()
 	if _, ok := conn.NodeAssociations[addr]; ok {
-		log.Warn().Msgf("Association with NodeID: %s and address: %s already exists", remoteNodeID, addr)
+		log.Warn().Str("smf_node_id", remoteNodeID).Str("smf_addr", addr).Msg("PFCP association with this SMF already exists: it is set up again")
 		// retain the PFCP sessions that were established with the existing PFCP association and that are requested to be retained, if the PFCP Session Retention Information IE was received in the request; otherwise, delete the PFCP sessions that were established with the existing PFCP association;
-		//log.Warn().Msg("Session retention is not yet implemented")
+		//log.Warn().Msg("Sessions of the old association are not kept: session retention is not supported yet")
 	} else {
 		// Create RemoteNode from AssociationSetupRequest
 		remoteNode := NewNodeAssociation(remoteNodeID, addr)
 		// Add or replace RemoteNode to NodeAssociationMap
 		conn.NodeAssociations[addr] = remoteNode
 
-		log.Info().Msgf("Saving new association: %+v", remoteNode)
+		log.Info().Str("smf_node_id", remoteNode.ID).Str("smf_addr", remoteNode.Addr).Msg("PFCP association saved")
 		if config.Conf.HeartbeatTimeout != 0 {
 			go remoteNode.ScheduleHeartbeat(conn)
 		}
@@ -134,9 +135,9 @@ func HandlePfcpAssociationSetupRequest(conn *PfcpConnection, msg message.Message
 
 func HandlePfcpAssociationUpdateRequest(conn *PfcpConnection, msg message.Message, addr string) (message.Message, error) {
 	asreq := msg.(*message.AssociationUpdateRequest)
-	log.Info().Msgf("Got Association Update Request from: %s", addr)
+	log.Info().Str("smf_addr", addr).Msg("PFCP association update request received")
 	if asreq.NodeID == nil {
-		log.Warn().Msgf("Got Association Update Request without NodeID from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association update request has no node ID")
 		// Reject with cause
 
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEMissing)).Inc()
@@ -149,7 +150,7 @@ func HandlePfcpAssociationUpdateRequest(conn *PfcpConnection, msg message.Messag
 	// Get NodeID
 	remoteNodeID, err := asreq.NodeID.NodeID()
 	if err != nil {
-		log.Warn().Msgf("Got Association Update Request with invalid NodeID from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association update request has an invalid node ID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEIncorrect)).Inc()
 		asres := message.NewAssociationUpdateResponse(asreq.SequenceNumber,
 			ie.NewCause(ie.CauseMandatoryIEIncorrect),
@@ -160,7 +161,7 @@ func HandlePfcpAssociationUpdateRequest(conn *PfcpConnection, msg message.Messag
 	conn.associationMutex.Lock()
 	defer conn.associationMutex.Unlock()
 	if _, ok := conn.NodeAssociations[addr]; !ok {
-		log.Warn().Msgf("Association with NodeID: %s and address: %s doesn't exist", remoteNodeID, addr)
+		log.Warn().Str("smf_node_id", remoteNodeID).Str("smf_addr", addr).Msg("No PFCP association with this SMF")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseNoEstablishedPFCPAssociation)).Inc()
 		asres := message.NewAssociationUpdateResponse(asreq.SequenceNumber,
 			ie.NewCause(ie.CauseNoEstablishedPFCPAssociation),
@@ -184,9 +185,9 @@ func HandlePfcpAssociationUpdateRequest(conn *PfcpConnection, msg message.Messag
 // and every session under it, then replies with a successful cause.
 func HandlePfcpAssociationReleaseRequest(conn *PfcpConnection, msg message.Message, addr string) (message.Message, error) {
 	arreq := msg.(*message.AssociationReleaseRequest)
-	log.Info().Msgf("Got Association Release Request from: %s", addr)
+	log.Info().Str("smf_addr", addr).Msg("PFCP association release request received")
 	if arreq.NodeID == nil {
-		log.Warn().Msgf("Got Association Release Request without NodeID from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association release request has no node ID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEMissing)).Inc()
 		return message.NewAssociationReleaseResponse(arreq.SequenceNumber,
 			newIeNodeID(conn.nodeId),
@@ -195,7 +196,7 @@ func HandlePfcpAssociationReleaseRequest(conn *PfcpConnection, msg message.Messa
 	}
 	remoteNodeID, err := arreq.NodeID.NodeID()
 	if err != nil {
-		log.Warn().Msgf("Got Association Release Request with invalid NodeID from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association release request has an invalid node ID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEIncorrect)).Inc()
 		return message.NewAssociationReleaseResponse(arreq.SequenceNumber,
 			newIeNodeID(conn.nodeId),
@@ -206,7 +207,7 @@ func HandlePfcpAssociationReleaseRequest(conn *PfcpConnection, msg message.Messa
 	conn.associationMutex.Lock()
 	defer conn.associationMutex.Unlock()
 	if _, ok := conn.NodeAssociations[addr]; !ok {
-		log.Warn().Msgf("Association with NodeID: %s and address: %s doesn't exist", remoteNodeID, addr)
+		log.Warn().Str("smf_node_id", remoteNodeID).Str("smf_addr", addr).Msg("No PFCP association with this SMF")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseNoEstablishedPFCPAssociation)).Inc()
 		return message.NewAssociationReleaseResponse(arreq.SequenceNumber,
 			newIeNodeID(conn.nodeId),
@@ -216,7 +217,7 @@ func HandlePfcpAssociationReleaseRequest(conn *PfcpConnection, msg message.Messa
 
 	// Release: delete the association and all of its sessions (reuses the prune path).
 	conn.DeleteAssociation(addr)
-	log.Info().Msgf("Released association with NodeID: %s (address: %s)", remoteNodeID, addr)
+	log.Info().Str("smf_node_id", remoteNodeID).Str("smf_addr", addr).Msg("PFCP association released")
 
 	arres := message.NewAssociationReleaseResponse(arreq.SequenceNumber,
 		newIeNodeID(conn.nodeId),             // its Node ID
@@ -239,66 +240,66 @@ func newIeNodeID(nodeID string) *ie.IE {
 
 func HandlePfcpAssociationSetupResponse(conn *PfcpConnection, msg message.Message, addr string) (message.Message, error) {
 	asres := msg.(*message.AssociationSetupResponse)
-	log.Info().Msgf("Got Association Setup Response from: %s", addr)
+	log.Info().Str("smf_addr", addr).Msg("PFCP association setup response received")
 
 	// Node ID
 	if asres.NodeID == nil {
-		log.Warn().Msgf("Got Association Setup Response without NodeID from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup response has no node ID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEMissing)).Inc()
 		return nil, nil
 	}
 	remoteNodeID, err := asres.NodeID.NodeID()
 	if err != nil {
-		log.Warn().Msgf("Got Association Setup Response with invalid NodeID from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup response has an invalid node ID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEIncorrect)).Inc()
 		return nil, err
 	}
 
 	// Cause
 	if asres.Cause == nil {
-		log.Warn().Msgf("Got Association Setup Response without Cause from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup response has no cause")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEMissing)).Inc()
 		return nil, nil
 	}
 	cause, err := asres.Cause.Cause()
 	if err != nil {
-		log.Warn().Msgf("Got Association Setup Response with invalid Cause from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup response has an invalid cause")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEIncorrect)).Inc()
 		return nil, err
 	}
 	if cause != ie.CauseRequestAccepted {
-		log.Warn().Msgf("Got Association Setup Response with rejection in cause from: %s. Cause value: %s", addr, causeToString(cause))
+		log.Warn().Str("smf_addr", addr).Str("cause", causeToString(cause)).Msg("PFCP association setup refused by the SMF")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(cause)).Inc()
 		return nil, nil
 	}
 
 	// CP Function Features
 	if asres.CPFunctionFeatures == nil {
-		log.Warn().Msgf("Got Association Setup Response without CPFunctionFeatures from: %s", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP association setup response has no CP function features")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseConditionalIEMissing)).Inc()
 		return nil, nil
 	}
 	cpFunctionFeatures, err := asres.CPFunctionFeatures.CPFunctionFeatures()
 	if err != nil {
-		log.Warn().Msgf("Got Association Setup Response with invalid CPFunctionFeatures from: %s. CPFunctionFeatures: %b", addr, cpFunctionFeatures)
+		log.Warn().Str("smf_addr", addr).Str("cp_features", fmt.Sprintf("%b", cpFunctionFeatures)).Msg("PFCP association setup response has invalid CP function features")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseConditionalIEMissing)).Inc()
 		return nil, err
 	}
-	log.Info().Msgf("Got Association Setup Response with CPFunctionFeatures from: %s. CPFunctionFeatures: %b", addr, cpFunctionFeatures)
+	log.Info().Str("smf_addr", addr).Str("cp_features", fmt.Sprintf("%b", cpFunctionFeatures)).Msg("CP function features of the SMF received")
 
 	// Check if the PFCP Association Setup Request contains a Node ID for which a PFCP association was already established
 	conn.associationMutex.Lock()
 	defer conn.associationMutex.Unlock()
 	if _, ok := conn.NodeAssociations[addr]; ok {
-		log.Warn().Msgf("Association with NodeID: %s and address: %s already exists", remoteNodeID, addr)
+		log.Warn().Str("smf_node_id", remoteNodeID).Str("smf_addr", addr).Msg("PFCP association with this SMF already exists: it is set up again")
 		// retain the PFCP sessions that were established with the existing PFCP association and that are requested to be retained, if the PFCP Session Retention Information IE was received in the request; otherwise, delete the PFCP sessions that were established with the existing PFCP association;
-		//log.Warn().Msg("Session retention is not yet implemented")
+		//log.Warn().Msg("Sessions of the old association are not kept: session retention is not supported yet")
 	} else {
 		// Create RemoteNode from AssociationSetupResponse
 		remoteNode := NewNodeAssociation(remoteNodeID, addr)
 		// Add or replace RemoteNode to NodeAssociationMap
 		conn.NodeAssociations[addr] = remoteNode
-		log.Info().Msgf("Saving new association: %+v", remoteNode)
+		log.Info().Str("smf_node_id", remoteNode.ID).Str("smf_addr", remoteNode.Addr).Msg("PFCP association saved")
 
 		if config.Conf.HeartbeatTimeout != 0 {
 			go remoteNode.ScheduleHeartbeat(conn)

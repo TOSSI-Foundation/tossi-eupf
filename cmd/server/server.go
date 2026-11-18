@@ -24,7 +24,7 @@ func New(addr string, handler http.Handler) *Server {
 }
 
 func (s *Server) Run() error {
-	log.Info().Msgf("running on %s", s.httpServer.Addr)
+	log.Info().Str("addr", s.httpServer.Addr).Msg("REST API server running")
 	return s.httpServer.ListenAndServe()
 }
 

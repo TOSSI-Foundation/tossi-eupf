@@ -91,11 +91,11 @@ func (pdrContext *PDRCreationContext) extractPDR(pdr *ie.IE, spdrInfo *SPDRInfo)
 
 	if sdfFilter, err := pdr.SDFFilter(); err == nil {
 		if sdfFilter.FlowDescription == "" {
-			log.Warn().Msgf("SDFFilter is empty")
+			log.Warn().Msg("PDR has an empty SDF filter")
 		} else if sdfFilterParsed, err := ParseSdfFilter(sdfFilter.FlowDescription); err == nil {
 			spdrInfo.PdrInfo.SdfFilter = &sdfFilterParsed
 		} else {
-			log.Error().Msgf("SDFFilter err: %v", err)
+			log.Error().Err(err).Msg("SDF filter could not be read")
 			return err
 		}
 	}
@@ -127,7 +127,7 @@ func (pdrContext *PDRCreationContext) extractPDR(pdr *ie.IE, spdrInfo *SPDRInfo)
 			if allocate {
 				allocatedTeid, err := pdrContext.getFTEID(pdrContext.Session.RemoteSEID, spdrInfo.PdrID)
 				if err != nil {
-					log.Error().Msgf("AllocateTEID err: %v", err)
+					log.Error().Err(err).Msg("No TEID could be allocated")
 					return fmt.Errorf("can't allocate TEID: %s", causeToString(ie.CauseNoResourcesAvailable))
 				}
 				teid = allocatedTeid
@@ -166,7 +166,7 @@ func (pdrContext *PDRCreationContext) extractPDR(pdr *ie.IE, spdrInfo *SPDRInfo)
 		return nil
 	}
 
-	log.Info().Msg("Both F-TEID IE and UE IP Address IE are missing")
+	log.Warn().Msg("PDR has neither an F-TEID nor a UE IP address")
 	return err
 }
 
@@ -212,7 +212,7 @@ func (pdrContext *PDRCreationContext) getFTEID(seID uint64, pdrID uint32) (uint3
 
 	allocatedTeid, err := pdrContext.ResourceManager.FTEIDM.AllocateTEID(seID, pdrID)
 	if err != nil {
-		log.Error().Msgf("AllocateTEID err: %v", err)
+		log.Error().Err(err).Msg("No TEID could be allocated")
 		return 0, fmt.Errorf("Can't allocate TEID: %s", causeToString(ie.CauseNoResourcesAvailable))
 	}
 	return allocatedTeid, nil

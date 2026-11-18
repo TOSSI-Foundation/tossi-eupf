@@ -2,17 +2,14 @@ package core
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/edgecomllc/eupf/cmd/config"
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
-func InitLogger() {
-	output := zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: "2006/01/02 15:04:05"}
-	log.Logger = zerolog.New(output).With().Timestamp().Logger()
-}
+// InitLogger: package logline sets up the eUPF's logging while the program starts (its init, before the config
+// package logs), so every line is a TossiCore line from the first one; nothing is left to do here.
+func InitLogger() {}
 
 func SetLoggerLevel(loggingLevel string) error {
 	if loggingLevel == "" {

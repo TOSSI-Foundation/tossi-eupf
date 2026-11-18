@@ -457,8 +457,9 @@ static __always_inline enum xdp_action handle_ip4(struct packet_context *ctx) {
             parse_tcp(ctx);
             break;
         default:
+            if (l4_protocol < 0) return DEFAULT_XDP_ACTION;
             increment_counter(ctx->counters, rx_other);
-            return DEFAULT_XDP_ACTION;
+            break;
     }
 
     increment_counter(ctx->n3_n6_counter, rx_n6);
@@ -486,8 +487,9 @@ static __always_inline enum xdp_action handle_ip6(struct packet_context *ctx) {
             parse_tcp(ctx);
             break;
         default:
+            if (l4_protocol < 0) return DEFAULT_XDP_ACTION;
             increment_counter(ctx->counters, rx_other);
-            return DEFAULT_XDP_ACTION;
+            break;
     }
     increment_counter(ctx->n3_n6_counter, rx_n6);
     return handle_n6_packet_ipv6(ctx);

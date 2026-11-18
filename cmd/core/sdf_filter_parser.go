@@ -68,6 +68,9 @@ func ParseProtocol(protocol string) (uint8, error) {
 		"tcp":   2,
 		"udp":   3,
 		"icmp6": 4,
+		"1":     0,
+		"6":     2,
+		"17":    3,
 	}
 	number, ok := protocolMap[protocol]
 	if ok {

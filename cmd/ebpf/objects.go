@@ -71,7 +71,7 @@ func (bpfObjects *BpfObjects) SetUrrMapSize(urrMapSize uint32) {
 func (bpfObjects *BpfObjects) Load() error {
 	pinPath := "/sys/fs/bpf/upf_pipeline"
 	if err := os.MkdirAll(pinPath, os.ModePerm); err != nil {
-		log.Info().Msgf("failed to create bpf fs subpath: %+v", err)
+		log.Warn().Err(err).Msg("BPF filesystem folder could not be created")
 		return err
 	}
 
@@ -93,7 +93,7 @@ func (bpfObjects *BpfObjects) Load() error {
 	for mapName, size := range desiredMapSizes {
 		specMap, ok := spec.Maps[mapName]
 		if !ok {
-			log.Error().Msgf("Map %s not found in spec", mapName)
+			log.Error().Str("map", mapName).Msg("eBPF map missing from the program spec")
 			continue
 		}
 
@@ -101,13 +101,13 @@ func (bpfObjects *BpfObjects) Load() error {
 
 		m, err := ebpf.NewMap(specMap)
 		if err != nil {
-			log.Error().Msgf("Failed to create map %s: %s", mapName, err)
+			log.Error().Str("map", mapName).Err(err).Msg("eBPF map could not be created")
 			return err
 		}
 
 		replacements[mapName] = m
 
-		log.Debug().Msgf("Loaded map %s", mapName)
+		log.Debug().Str("map", mapName).Msg("eBPF map loaded")
 	}
 
 	collectionOptions := ebpf.CollectionOptions{
@@ -126,7 +126,7 @@ func (bpfObjects *BpfObjects) Load() error {
 			m.Close()
 		}
 
-		log.Warn().Msgf("Failed to load objects: %s", err)
+		log.Warn().Err(err).Msg("eBPF objects could not be loaded")
 		return err
 	}
 
@@ -187,7 +187,7 @@ func CloseAllObjects(closers ...io.Closer) error {
 func ResizeEbpfMap(eMap **ebpf.Map, eProg *ebpf.Program, newSize uint32) error {
 	mapInfo, err := (*eMap).Info()
 	if err != nil {
-		log.Info().Msgf("Failed get ebpf map info: %s", err)
+		log.Warn().Err(err).Msg("eBPF map info could not be read")
 		return err
 	}
 	mapInfo.MaxEntries = newSize
@@ -204,14 +204,14 @@ func ResizeEbpfMap(eMap **ebpf.Map, eProg *ebpf.Program, newSize uint32) error {
 	// Unpin the old map
 	err = (*eMap).Unpin()
 	if err != nil {
-		log.Info().Msgf("Failed to unpin old ebpf map: %s, %+v", err, *eMap)
+		log.Warn().Err(err).Str("map", (*eMap).String()).Msg("Old eBPF map could not be unpinned")
 		return err
 	}
 
 	// Close the old map
 	err = (*eMap).Close()
 	if err != nil {
-		log.Info().Msgf("Failed to close old ebpf map: %s, %+v", err, *eMap)
+		log.Warn().Err(err).Str("map", (*eMap).String()).Msg("Old eBPF map could not be closed")
 		return err
 	}
 
@@ -219,12 +219,12 @@ func ResizeEbpfMap(eMap **ebpf.Map, eProg *ebpf.Program, newSize uint32) error {
 
 	*eMap, err = ebpf.NewMapWithOptions(mapSpec, ebpf.MapOptions{})
 	if err != nil {
-		log.Info().Msgf("Failed to create resized ebpf map: %s", err)
+		log.Warn().Err(err).Msg("Resized eBPF map could not be created")
 		return err
 	}
 	err = eProg.BindMap(*eMap)
 	if err != nil {
-		log.Info().Msgf("Failed to bind resized ebpf map: %s", err)
+		log.Warn().Err(err).Msg("Resized eBPF map could not be bound")
 		return err
 	}
 	return nil
@@ -233,33 +233,33 @@ func ResizeEbpfMap(eMap **ebpf.Map, eProg *ebpf.Program, newSize uint32) error {
 func (bpfObjects *BpfObjects) ResizeAllMaps(qerMapSize uint32, farMapSize uint32, pdrMapSize uint32, urrMapSize uint32) error {
 	//QER
 	if err := ResizeEbpfMap(&bpfObjects.QerMap, bpfObjects.UpfIpEntrypointFunc, qerMapSize); err != nil {
-		log.Info().Msgf("Failed to resize QER map: %s", err)
+		log.Warn().Err(err).Str("map", "qer").Msg("eBPF map could not be resized")
 		return err
 	}
 
 	//FAR
 	if err := ResizeEbpfMap(&bpfObjects.FarMap, bpfObjects.UpfIpEntrypointFunc, farMapSize); err != nil {
-		log.Info().Msgf("Failed to resize FAR map: %s", err)
+		log.Warn().Err(err).Str("map", "far").Msg("eBPF map could not be resized")
 		return err
 	}
 
 	// PDR
 	if err := ResizeEbpfMap(&bpfObjects.PdrMapDownlinkIp4, bpfObjects.UpfIpEntrypointFunc, pdrMapSize); err != nil {
-		log.Info().Msgf("Failed to resize PDR map: %s", err)
+		log.Warn().Err(err).Str("map", "pdr_downlink_ip4").Msg("eBPF map could not be resized")
 		return err
 	}
 	if err := ResizeEbpfMap(&bpfObjects.PdrMapDownlinkIp6, bpfObjects.UpfIpEntrypointFunc, pdrMapSize); err != nil {
-		log.Info().Msgf("Failed to resize PDR map: %s", err)
+		log.Warn().Err(err).Str("map", "pdr_downlink_ip6").Msg("eBPF map could not be resized")
 		return err
 	}
 	if err := ResizeEbpfMap(&bpfObjects.PdrMapTeidIp4, bpfObjects.UpfIpEntrypointFunc, pdrMapSize); err != nil {
-		log.Info().Msgf("Failed to resize PDR map: %s", err)
+		log.Warn().Err(err).Str("map", "pdr_uplink_teid").Msg("eBPF map could not be resized")
 		return err
 	}
 
 	// URR
 	if err := ResizeEbpfMap(&bpfObjects.UrrMap, bpfObjects.UpfIpEntrypointFunc, urrMapSize); err != nil {
-		log.Info().Msgf("Failed to resize URR map: %s", err)
+		log.Warn().Err(err).Str("map", "urr").Msg("eBPF map could not be resized")
 		return err
 	}
 

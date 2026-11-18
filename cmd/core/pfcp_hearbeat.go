@@ -2,6 +2,7 @@ package core
 
 import (
 	"net"
+	"time"
 
 	"github.com/rs/zerolog/log"
 	"github.com/wmnsk/go-pfcp/ie"
@@ -12,14 +13,14 @@ func HandlePfcpHeartbeatRequest(conn *PfcpConnection, msg message.Message, addr 
 	hbreq := msg.(*message.HeartbeatRequest)
 	ts, err := hbreq.RecoveryTimeStamp.RecoveryTimeStamp()
 	if err != nil {
-		log.Warn().Msgf("Got Heartbeat Request with invalid TS: %s, from: %s", err, addr)
+		log.Warn().Err(err).Str("smf_addr", addr).Msg("PFCP heartbeat request has an invalid recovery timestamp")
 		return nil, err
 	} else {
-		log.Debug().Msgf("Got Heartbeat Request with TS: %s, from: %s", ts, addr)
+		log.Debug().Str("recovery_time", ts.Format(time.RFC3339)).Str("smf_addr", addr).Msg("PFCP heartbeat request received")
 	}
 
 	hbres := message.NewHeartbeatResponse(hbreq.SequenceNumber, ie.NewRecoveryTimeStamp(conn.RecoveryTimestamp))
-	log.Debug().Msgf("Sent Heartbeat Response to: %s", addr)
+	log.Debug().Str("smf_addr", addr).Msg("PFCP heartbeat response sent")
 	return hbres, nil
 }
 
@@ -27,10 +28,10 @@ func HandlePfcpHeartbeatResponse(conn *PfcpConnection, msg message.Message, addr
 	hbresp := msg.(*message.HeartbeatResponse)
 	ts, err := hbresp.RecoveryTimeStamp.RecoveryTimeStamp()
 	if err != nil {
-		log.Warn().Msgf("Got Heartbeat Response with invalid TS: %s, from: %s", err, addr)
+		log.Warn().Err(err).Str("smf_addr", addr).Msg("PFCP heartbeat response has an invalid recovery timestamp")
 		return nil, err
 	} else {
-		log.Debug().Msgf("Got Heartbeat Response with TS: %s, from: %s", ts, addr)
+		log.Debug().Str("recovery_time", ts.Format(time.RFC3339)).Str("smf_addr", addr).Msg("PFCP heartbeat response received")
 	}
 
 	if association := conn.GetAssociation(addr); association != nil {
@@ -41,13 +42,13 @@ func HandlePfcpHeartbeatResponse(conn *PfcpConnection, msg message.Message, addr
 
 func SendHeartbeatRequest(conn *PfcpConnection, sequenceID uint32, associationAddr string) {
 	hbreq := message.NewHeartbeatRequest(sequenceID, ie.NewRecoveryTimeStamp(conn.RecoveryTimestamp), nil)
-	log.Debug().Msgf("Sent Heartbeat Request to: %s", associationAddr)
+	log.Debug().Str("smf_addr", associationAddr).Msg("PFCP heartbeat request sent")
 	udpAddr, err := net.ResolveUDPAddr("udp", associationAddr+":8805")
 	if err == nil {
 		if err := conn.SendMessage(hbreq, udpAddr); err != nil {
-			log.Info().Msgf("Failed to send Heartbeat Request: %s\n", err.Error())
+			log.Warn().Err(err).Str("smf_addr", associationAddr).Msg("PFCP heartbeat request not sent")
 		}
 	} else {
-		log.Info().Msgf("Failed to send Heartbeat Request: %s\n", err.Error())
+		log.Warn().Err(err).Str("smf_addr", associationAddr).Msg("PFCP heartbeat request not sent")
 	}
 }

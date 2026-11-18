@@ -1,387 +1,406 @@
 package core
 
 import (
-	"encoding/binary"
 	"fmt"
 	"strings"
-	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"
 )
 
-func writeLineTabbed(sb *strings.Builder, s string, tab int) {
-	sb.WriteString(strings.Repeat("  ", tab))
-	sb.WriteString(s)
-	sb.WriteString("\n")
-}
+// The PFCP requests an SMF sends are written as TossiCore lines: one line for the request, then one line for each
+// rule (PDR, FAR, QER, URR, BAR) it creates, updates or removes. Every rule line carries the session's SEID, so the
+// lines of one session can be found together even when several sessions are set up at the same time.
 
+// printAssociationSetupRequest writes the SMF's node ID and recovery time from an association setup request.
 func printAssociationSetupRequest(req *message.AssociationSetupRequest) {
-	var sb strings.Builder
-	sb.WriteString("\n")
-	writeLineTabbed(&sb, "Association Setup Request:", 0)
-	nodeId, err := req.NodeID.NodeID()
-	if err == nil {
-		writeLineTabbed(&sb, fmt.Sprintf("Node ID: %s", nodeId), 1)
+	ev := log.Info()
+	if nodeID, err := req.NodeID.NodeID(); err == nil {
+		ev = ev.Str("smf_node_id", nodeID)
 	}
 	if req.RecoveryTimeStamp != nil {
-		recoveryTime, err := req.RecoveryTimeStamp.RecoveryTimeStamp()
-		if err == nil {
-			writeLineTabbed(&sb, fmt.Sprintf("Recovery Time: %s", recoveryTime.String()), 1)
+		if t, err := req.RecoveryTimeStamp.RecoveryTimeStamp(); err == nil {
+			ev = ev.Time("smf_recovery_time", t)
 		}
 	}
-	log.Info().Msg(sb.String())
+	ev.Msg("PFCP association setup request details")
 }
 
+// printAssociationUpdateRequest writes the SMF's node ID from an association update request.
 func printAssociationUpdateRequest(req *message.AssociationUpdateRequest) {
-	var sb strings.Builder
-	sb.WriteString("\n")
-	writeLineTabbed(&sb, "Association Update Request:", 0)
-	nodeId, err := req.NodeID.NodeID()
-	if err == nil {
-		writeLineTabbed(&sb, fmt.Sprintf("Node ID: %s", nodeId), 1)
+	ev := log.Info()
+	if nodeID, err := req.NodeID.NodeID(); err == nil {
+		ev = ev.Str("smf_node_id", nodeID)
 	}
-	log.Info().Msg(sb.String())
+	ev.Msg("PFCP association update request details")
 }
 
+// printSessionEstablishmentRequest writes what a new session asks for: the SMF's SEID and how many rules of each
+// kind, then every rule.
 func printSessionEstablishmentRequest(req *message.SessionEstablishmentRequest) {
-	var sb strings.Builder
-	sb.WriteString("\n")
-	writeLineTabbed(&sb, "Session Establishment Request:", 0)
-	for _, pdr := range req.CreatePDR {
-		sb.WriteString("  Create")
-		displayPdr(&sb, pdr)
+	ev := log.Info()
+	var smfSEID uint64
+	if req.CPFSEID != nil {
+		if fseid, err := req.CPFSEID.FSEID(); err == nil {
+			smfSEID = fseid.SEID
+			ev = ev.Uint64("smf_seid", smfSEID)
+		}
 	}
-
-	for _, far := range req.CreateFAR {
-		sb.WriteString("  Create")
-		displayFar(&sb, far)
-	}
-
-	for _, qer := range req.CreateQER {
-		sb.WriteString("  Create")
-		displayQer(&sb, qer)
-	}
-
-	for _, urr := range req.CreateURR {
-		sb.WriteString("  Create")
-		displayUrr(&sb, urr)
-	}
-
-	if req.CreateBAR != nil {
-		sb.WriteString("  Create")
-		displayBar(&sb, req.CreateBAR)
-	}
-	log.Info().Msg(sb.String())
+	ev.Int("pdrs", len(req.CreatePDR)).Int("fars", len(req.CreateFAR)).Int("qers", len(req.CreateQER)).
+		Int("urrs", len(req.CreateURR)).Bool("bar", req.CreateBAR != nil).Msg("PFCP session establishment request details")
+	rules{action: "create", seidKey: "smf_seid", seid: smfSEID}.
+		write(req.CreatePDR, req.CreateFAR, req.CreateQER, req.CreateURR, req.CreateBAR)
 }
 
-// IE Contents of Create/Update/Remove are mostly the same
+// printSessionModificationRequest writes what a session change asks for: this UPF's SEID and how many rules are
+// created, updated and removed, then every rule.
 func printSessionModificationRequest(req *message.SessionModificationRequest) {
-	var sb strings.Builder
-	sb.WriteString("\n")
-	writeLineTabbed(&sb, "Session Modification Request:", 0)
-	for _, pdr := range req.CreatePDR {
-		sb.WriteString("  Create")
-		displayPdr(&sb, pdr)
-	}
-
-	for _, far := range req.CreateFAR {
-		sb.WriteString("  Create")
-		displayFar(&sb, far)
-	}
-
-	for _, qer := range req.CreateQER {
-		sb.WriteString("  Create")
-		displayQer(&sb, qer)
-	}
-
-	for _, urr := range req.CreateURR {
-		sb.WriteString("  Create")
-		displayUrr(&sb, urr)
-	}
-
-	if req.CreateBAR != nil {
-		sb.WriteString("  Create")
-		displayBar(&sb, req.CreateBAR)
-	}
-
-	for _, pdr := range req.UpdatePDR {
-		sb.WriteString("  Update")
-		displayPdr(&sb, pdr)
-	}
-
-	for _, far := range req.UpdateFAR {
-		sb.WriteString("  Update")
-		displayFar(&sb, far)
-	}
-
-	for _, qer := range req.UpdateQER {
-		sb.WriteString("  Update")
-		displayQer(&sb, qer)
-	}
-
-	for _, urr := range req.UpdateURR {
-		sb.WriteString("  Update")
-		displayUrr(&sb, urr)
-	}
-
-	if req.UpdateBAR != nil {
-		writeLineTabbed(&sb, "Update BAR:", 1)
-		barId, err := req.UpdateBAR.BARID()
-		if err == nil {
-			writeLineTabbed(&sb, fmt.Sprintf("BAR ID: %d ", barId), 2)
+	seid := req.SEID()
+	count := func(bar *ie.IE, lists ...[]*ie.IE) int {
+		n := 0
+		for _, l := range lists {
+			n += len(l)
 		}
-		downlink, err := req.UpdateBAR.DownlinkDataNotificationDelay()
-		if err == nil {
-			writeLineTabbed(&sb, fmt.Sprintf("Downlink Data Notification Delay: %s ", downlink), 2)
+		if bar != nil {
+			n++
 		}
-		suggestedBufferingPackets, err := req.UpdateBAR.SuggestedBufferingPacketsCount()
-		if err == nil {
-			writeLineTabbed(&sb, fmt.Sprintf("Suggested Buffering Packets Count: %d ", suggestedBufferingPackets), 2)
-		}
-		mtEdtControl, err := req.UpdateBAR.MTEDTControlInformation()
-		if err == nil {
-			writeLineTabbed(&sb, fmt.Sprintf("MT EDI: %d ", mtEdtControl), 2)
-		}
+		return n
 	}
-
-	//log.Println("------ Remove:")
-	for _, pdr := range req.RemovePDR {
-		sb.WriteString("  Remove")
-		displayPdr(&sb, pdr)
-	}
-
-	for _, far := range req.RemoveFAR {
-		sb.WriteString("  Remove")
-		displayFar(&sb, far)
-	}
-
-	for _, qer := range req.RemoveQER {
-		sb.WriteString("  Remove")
-		displayQer(&sb, qer)
-	}
-
-	for _, urr := range req.RemoveURR {
-		sb.WriteString("  Remove")
-		displayUrr(&sb, urr)
-	}
-
-	if req.RemoveBAR != nil {
-		writeLineTabbed(&sb, "Remove BAR:", 1)
-		barId, err := req.RemoveBAR.BARID()
-		if err == nil {
-			writeLineTabbed(&sb, fmt.Sprintf("BAR ID: %d ", barId), 2)
-		}
-	}
-	log.Info().Msg(sb.String())
+	log.Info().Uint64("seid", seid).
+		Int("created", count(req.CreateBAR, req.CreatePDR, req.CreateFAR, req.CreateQER, req.CreateURR)).
+		Int("updated", count(req.UpdateBAR, req.UpdatePDR, req.UpdateFAR, req.UpdateQER, req.UpdateURR)).
+		Int("removed", count(req.RemoveBAR, req.RemovePDR, req.RemoveFAR, req.RemoveQER, req.RemoveURR)).
+		Msg("PFCP session modification request details")
+	rules{action: "create", seidKey: "seid", seid: seid}.
+		write(req.CreatePDR, req.CreateFAR, req.CreateQER, req.CreateURR, req.CreateBAR)
+	rules{action: "update", seidKey: "seid", seid: seid}.
+		write(req.UpdatePDR, req.UpdateFAR, req.UpdateQER, req.UpdateURR, req.UpdateBAR)
+	rules{action: "remove", seidKey: "seid", seid: seid}.
+		write(req.RemovePDR, req.RemoveFAR, req.RemoveQER, req.RemoveURR, req.RemoveBAR)
 }
 
+// printSessionDeleteRequest writes which session the SMF deletes.
 func printSessionDeleteRequest(req *message.SessionDeletionRequest) {
-	var sb strings.Builder
-	sb.WriteString("\n")
-	writeLineTabbed(&sb, "Session Deletion Request:", 0)
-	writeLineTabbed(&sb, fmt.Sprintf("SEID: %d", req.SEID()), 1)
+	log.Info().Uint64("seid", req.SEID()).Msg("PFCP session deletion request details")
 }
 
-func displayBar(sb *strings.Builder, bar *ie.IE) {
-	barId, _ := bar.BARID()
-	sb.WriteString(fmt.Sprintf("BAR ID: %d\n", barId))
-
-	downlink, err := bar.DownlinkDataNotificationDelay()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Downlink Data Notification Delay: %s ", downlink), 2)
-	}
-	suggestedBufferingPackets, err := bar.SuggestedBufferingPacketsCount()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Suggested Buffering Packets Count: %d ", suggestedBufferingPackets), 2)
-	}
-	mtEdtControl, err := bar.MTEDTControlInformation()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("MT EDI: %d ", mtEdtControl), 2)
-	}
+// rules writes the rules of one part of a request (create, update or remove), one line each.
+type rules struct {
+	action  string // create, update or remove
+	seidKey string // smf_seid (a new session: the SMF's SEID) or seid (a change: this UPF's SEID)
+	seid    uint64
 }
 
-func displayUrr(sb *strings.Builder, urr *ie.IE) {
-	urrId, _ := urr.URRID()
-	sb.WriteString(fmt.Sprintf("URR ID: %d \n", urrId))
-
-	measurementMethod, err := urr.MeasurementMethod()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Measurement Method: %d ", measurementMethod), 2)
+func (r rules) write(pdrs, fars, qers, urrs []*ie.IE, bar *ie.IE) {
+	for _, pdr := range pdrs {
+		r.pdr(pdr)
 	}
-	volumeThreshold, err := urr.VolumeThreshold()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Volume Threshold: %+v ", volumeThreshold), 2)
+	for _, far := range fars {
+		r.far(far)
 	}
-	timeThreshold, err := urr.TimeThreshold()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Time Threshold: %d ", timeThreshold), 2)
+	for _, qer := range qers {
+		r.qer(qer)
 	}
-	monitoringTime, err := urr.MonitoringTime()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Monitoring Time: %s ", monitoringTime.Format(time.RFC3339)), 2)
+	for _, urr := range urrs {
+		r.urr(urr)
+	}
+	if bar != nil {
+		r.bar(bar)
 	}
 }
 
-func displayQer(sb *strings.Builder, qer *ie.IE) {
-	qerId, _ := qer.QERID()
-	sb.WriteString(fmt.Sprintf("QER ID: %d \n", qerId))
-
-	gateStatusDL, err := qer.GateStatusDL()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Gate Status DL: %d ", gateStatusDL), 2)
-	}
-	gateStatusUL, err := qer.GateStatusUL()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Gate Status UL: %d ", gateStatusUL), 2)
-	}
-	maxBitrateDL, err := qer.MBRDL()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Max Bitrate DL: %d ", uint32(maxBitrateDL)), 2)
-	}
-	maxBitrateUL, err := qer.MBRUL()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Max Bitrate UL: %d ", uint32(maxBitrateUL)), 2)
-	}
-	qfi, err := qer.QFI()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("QFI: %d ", qfi), 2)
-	}
+// event starts the line of one rule with its action and the session's SEID.
+func (r rules) event() *zerolog.Event {
+	return log.Info().Str("action", r.action).Uint64(r.seidKey, r.seid)
 }
 
-func displayFar(sb *strings.Builder, far *ie.IE) {
-	farId, _ := far.FARID()
-	sb.WriteString(fmt.Sprintf("FAR ID: %d \n", farId))
-
-	applyAction, err := far.ApplyAction()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Apply Action: %+v ", applyAction), 2)
+// pdr writes a packet detection rule: its ID and precedence, the rules it points to, and what it matches (PDI).
+func (r rules) pdr(pdr *ie.IE) {
+	ev := r.event()
+	if id, err := pdr.PDRID(); err == nil {
+		ev = ev.Uint16("pdr_id", id)
 	}
-	if forwardingParameters, err := far.ForwardingParameters(); err == nil {
-		writeLineTabbed(sb, "Forwarding Parameters:", 2)
-		for _, forwardingParameter := range forwardingParameters {
-			networkInstance, err := forwardingParameter.NetworkInstance()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("Network Instance: %s ", networkInstance), 3)
-			}
-			outerHeaderCreation, err := forwardingParameter.OuterHeaderCreation()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("Outer Header Creation: %+v ", outerHeaderCreation), 3)
-			}
-			redirectInformation, err := forwardingParameter.RedirectInformation()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("Redirect Information, server address: %s ", redirectInformation.RedirectServerAddress), 3)
-				writeLineTabbed(sb, fmt.Sprintf("Redirect Information, other server address: %s ", redirectInformation.OtherRedirectServerAddress), 3)
-			}
-			headerEnrichment, err := forwardingParameter.HeaderEnrichment()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("Header Enrichment: %s : %s ", headerEnrichment.HeaderFieldName, headerEnrichment.HeaderFieldValue), 3)
-			}
-		}
+	if v, err := pdr.Precedence(); err == nil {
+		ev = ev.Uint32("precedence", v)
 	}
-	if updateForwardingParameters, err := far.UpdateForwardingParameters(); err == nil {
-		writeLineTabbed(sb, "Update forwarding Parameters:", 2)
-		for _, updateForwardingParameter := range updateForwardingParameters {
-			networkInstance, err := updateForwardingParameter.NetworkInstance()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("Network Instance: %s ", networkInstance), 3)
-			}
-			outerHeaderCreation, err := updateForwardingParameter.OuterHeaderCreation()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("Outer Header Creation: %+v ", outerHeaderCreation), 3)
-			}
-			redirectInformation, err := updateForwardingParameter.RedirectInformation()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("Redirect Information, server address: %s ", redirectInformation.RedirectServerAddress), 3)
-				writeLineTabbed(sb, fmt.Sprintf("Redirect Information, other server address: %s ", redirectInformation.OtherRedirectServerAddress), 3)
-			}
-			headerEnrichment, err := updateForwardingParameter.HeaderEnrichment()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("Header Enrichment: %s : %s ", headerEnrichment.HeaderFieldName, headerEnrichment.HeaderFieldValue), 3)
-			}
-		}
+	if v, err := pdr.OuterHeaderRemovalDescription(); err == nil {
+		ev = ev.Uint8("outer_header_removal", v)
 	}
-
-	duplicatingParameters, err := far.DuplicatingParameters()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Duplicating Parameters: %+v ", duplicatingParameters), 2)
+	if v, err := pdr.FARID(); err == nil {
+		ev = ev.Uint32("far_id", v)
 	}
-	barId, err := far.BARID()
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("BAR ID: %d ", barId), 2)
-	}
-	transportLevelMarking, err := GetTransportLevelMarking(far)
-	if err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Transport Level Marking: %d", transportLevelMarking), 2)
-		// DSCP (first octet) and ToS or Traffic Class mask (second octet)
-		buf := make([]byte, 2)
-		binary.BigEndian.PutUint16(buf, transportLevelMarking)
-		writeLineTabbed(sb, fmt.Sprintf("DSCP: %x", buf[0]), 3)
-		writeLineTabbed(sb, fmt.Sprintf("ToS or Traffic Class mask: %x", buf[1]), 3)
-	}
-}
-
-func displayPdr(sb *strings.Builder, pdr *ie.IE) {
-	pdrId, _ := pdr.PDRID()
-	sb.WriteString(fmt.Sprintf("PDR ID: %d \n", pdrId))
-
-	if outerHeaderRemoval, err := pdr.OuterHeaderRemovalDescription(); err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("Outer Header Removal: %d ", outerHeaderRemoval), 2)
-	}
-
-	if farid, err := pdr.FARID(); err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("FAR ID: %d ", farid), 2)
-	}
-
-	// No method to get several IEs in go-pfcp. So go through all child IEs
+	// go-pfcp has no method that returns every QER ID of a PDR, so the child IEs are read one by one.
+	var qerIDs []uint32
 	for _, x := range pdr.ChildIEs {
 		if x.Type == ie.QERID {
-			qerid, err := x.QERID()
-			if err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("QER ID: %d ", qerid), 2)
+			if id, err := x.QERID(); err == nil {
+				qerIDs = append(qerIDs, id)
 			}
 		}
 	}
-
-	if urrid, err := pdr.URRID(); err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("URR ID: %d ", urrid), 2)
+	if len(qerIDs) > 0 {
+		ev = ev.Uints32("qer_ids", qerIDs)
 	}
-
-	if barid, err := pdr.BARID(); err == nil {
-		writeLineTabbed(sb, fmt.Sprintf("BAR ID: %d ", barid), 2)
+	if v, err := pdr.URRID(); err == nil {
+		ev = ev.Uint32("urr_id", v)
 	}
-
+	if v, err := pdr.BARID(); err == nil {
+		ev = ev.Uint8("bar_id", v)
+	}
 	if pdi, err := pdr.PDI(); err == nil {
-		srcIfacePdiId := findIEindex(pdi, 20) // IE Type source interface
-		srcInterface, _ := pdi[srcIfacePdiId].SourceInterface()
-		writeLineTabbed(sb, fmt.Sprintf("Source Interface: %d ", srcInterface), 2)
+		ev = pdiFields(ev, pdi)
+	}
+	ev.Msg("PDR in the request")
+}
 
-		if teidPdiId := findIEindex(pdi, 21); teidPdiId != -1 { // IE Type F-TEID
-			if fteid, err := pdi[teidPdiId].FTEID(); err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("TEID: %d ", fteid.TEID), 2)
-				writeLineTabbed(sb, fmt.Sprintf("Ipv4: %+v ", fteid.IPv4Address), 2)
-				writeLineTabbed(sb, fmt.Sprintf("Ipv6: %+v ", fteid.IPv6Address), 2)
-			}
+// pdiFields adds what a PDR matches: the source interface, the network instance, the F-TEID, the UE address, the
+// SDF filter and the application ID.
+func pdiFields(ev *zerolog.Event, pdi []*ie.IE) *zerolog.Event {
+	if i := findIEindex(pdi, ie.SourceInterface); i != -1 {
+		if v, err := pdi[i].SourceInterface(); err == nil {
+			ev = ev.Str("source_interface", interfaceName(v, false))
 		}
-
-		if ueipPdiId := findIEindex(pdi, 93); ueipPdiId != -1 { // IE Type UE IP Address
-			if ueIp, _ := pdi[ueipPdiId].UEIPAddress(); ueIp != nil {
-				if ueIp.IPv4Address != nil {
-					writeLineTabbed(sb, fmt.Sprintf("UE IPv4 Address: %s ", ueIp.IPv4Address), 2)
-				}
-				if ueIp.IPv6Address != nil {
-					writeLineTabbed(sb, fmt.Sprintf("UE IPv6 Address: %s ", ueIp.IPv6Address), 2)
-				}
-			} else {
-				log.Info().Msgf("ueIp is nil. ueipPdiId: %d", ueipPdiId)
-			}
+	}
+	if i := findIEindex(pdi, ie.NetworkInstance); i != -1 {
+		if v, err := pdi[i].NetworkInstance(); err == nil {
+			ev = ev.Str("network_instance", v)
 		}
-
-		if sdfFilterId := findIEindex(pdi, 23); sdfFilterId != -1 { // IE Type SDF Filter
-			if sdfFilter, err := pdi[sdfFilterId].SDFFilter(); err == nil {
-				writeLineTabbed(sb, fmt.Sprintf("SDF Filter: %s ", sdfFilter.FlowDescription), 2)
+	}
+	if i := findIEindex(pdi, ie.FTEID); i != -1 {
+		if f, err := pdi[i].FTEID(); err == nil {
+			ev = ev.Uint32("teid", f.TEID)
+			if f.IPv4Address != nil {
+				ev = ev.Stringer("teid_ipv4", f.IPv4Address)
+			}
+			if f.IPv6Address != nil {
+				ev = ev.Stringer("teid_ipv6", f.IPv6Address)
 			}
 		}
 	}
+	if i := findIEindex(pdi, ie.UEIPAddress); i != -1 {
+		if ue, _ := pdi[i].UEIPAddress(); ue != nil {
+			if ue.IPv4Address != nil {
+				ev = ev.Stringer("ue_ipv4", ue.IPv4Address)
+			}
+			if ue.IPv6Address != nil {
+				ev = ev.Stringer("ue_ipv6", ue.IPv6Address)
+			}
+		} else {
+			log.Warn().Int("ie_index", i).Msg("PDI has a UE IP address IE without an address")
+		}
+	}
+	if i := findIEindex(pdi, ie.SDFFilter); i != -1 {
+		if f, err := pdi[i].SDFFilter(); err == nil {
+			ev = ev.Str("sdf_filter", f.FlowDescription)
+		}
+	}
+	if i := findIEindex(pdi, ie.ApplicationID); i != -1 {
+		if v, err := pdi[i].ApplicationID(); err == nil {
+			ev = ev.Str("app_id", v)
+		}
+	}
+	return ev
+}
+
+// far writes a forwarding action rule: what it does with a packet and where it sends it.
+func (r rules) far(far *ie.IE) {
+	ev := r.event()
+	if id, err := far.FARID(); err == nil {
+		ev = ev.Uint32("far_id", id)
+	}
+	if a, err := far.ApplyAction(); err == nil {
+		ev = ev.Str("apply_action", applyActionText(a))
+	}
+	if params, err := far.ForwardingParameters(); err == nil {
+		ev = forwardingFields(ev, params)
+	}
+	if params, err := far.UpdateForwardingParameters(); err == nil {
+		ev = forwardingFields(ev, params)
+	}
+	if _, err := far.DuplicatingParameters(); err == nil {
+		ev = ev.Bool("duplicating", true)
+	}
+	if v, err := far.BARID(); err == nil {
+		ev = ev.Uint8("bar_id", v)
+	}
+	// Transport level marking: the ToS or traffic class (first octet) and its mask (second octet).
+	if m, err := GetTransportLevelMarking(far); err == nil {
+		ev = ev.Str("tos", fmt.Sprintf("0x%02x", m>>8)).Str("tos_mask", fmt.Sprintf("0x%02x", m&0xff))
+	}
+	ev.Msg("FAR in the request")
+}
+
+// forwardingFields adds where a FAR sends packets: the destination interface, the network instance, the GTP-U
+// header it adds (TEID and peer address), and any redirect or header enrichment.
+func forwardingFields(ev *zerolog.Event, params []*ie.IE) *zerolog.Event {
+	for _, p := range params {
+		switch p.Type {
+		case ie.DestinationInterface:
+			if v, err := p.DestinationInterface(); err == nil {
+				ev = ev.Str("destination_interface", interfaceName(v, true))
+			}
+		case ie.NetworkInstance:
+			if v, err := p.NetworkInstance(); err == nil {
+				ev = ev.Str("network_instance", v)
+			}
+		case ie.OuterHeaderCreation:
+			if o, err := p.OuterHeaderCreation(); err == nil {
+				ev = ev.Str("ohc", fmt.Sprintf("0x%04x", o.OuterHeaderCreationDescription)).Uint32("ohc_teid", o.TEID)
+				if o.IPv4Address != nil {
+					ev = ev.Stringer("ohc_ipv4", o.IPv4Address)
+				}
+				if o.IPv6Address != nil {
+					ev = ev.Stringer("ohc_ipv6", o.IPv6Address)
+				}
+			}
+		case ie.RedirectInformation:
+			if v, err := p.RedirectInformation(); err == nil {
+				ev = ev.Str("redirect_server", v.RedirectServerAddress)
+				if v.OtherRedirectServerAddress != "" {
+					ev = ev.Str("redirect_server_other", v.OtherRedirectServerAddress)
+				}
+			}
+		case ie.HeaderEnrichment:
+			if v, err := p.HeaderEnrichment(); err == nil {
+				ev = ev.Str("header_enrichment", v.HeaderFieldName+": "+v.HeaderFieldValue)
+			}
+		}
+	}
+	return ev
+}
+
+// qer writes a QoS enforcement rule: its QoS flow, the gates and the maximum bit rates (kbit/s, as PFCP gives them).
+func (r rules) qer(qer *ie.IE) {
+	ev := r.event()
+	if id, err := qer.QERID(); err == nil {
+		ev = ev.Uint32("qer_id", id)
+	}
+	if v, err := qer.QFI(); err == nil {
+		ev = ev.Uint8("qfi", v)
+	}
+	if v, err := qer.GateStatusUL(); err == nil {
+		ev = ev.Str("gate_ul", gateText(v))
+	}
+	if v, err := qer.GateStatusDL(); err == nil {
+		ev = ev.Str("gate_dl", gateText(v))
+	}
+	if v, err := qer.MBRUL(); err == nil {
+		ev = ev.Uint64("mbr_ul_kbps", v)
+	}
+	if v, err := qer.MBRDL(); err == nil {
+		ev = ev.Uint64("mbr_dl_kbps", v)
+	}
+	ev.Msg("QER in the request")
+}
+
+// urr writes a usage reporting rule: what it measures and when it reports.
+func (r rules) urr(urr *ie.IE) {
+	ev := r.event()
+	if id, err := urr.URRID(); err == nil {
+		ev = ev.Uint32("urr_id", id)
+	}
+	if v, err := urr.MeasurementMethod(); err == nil {
+		ev = ev.Str("measures", flagText(v, "DURAT", "VOLUM", "EVENT"))
+	}
+	if v, err := urr.VolumeThreshold(); err == nil {
+		ev = ev.Uint64("volume_threshold_total", v.TotalVolume).Uint64("volume_threshold_ul", v.UplinkVolume).
+			Uint64("volume_threshold_dl", v.DownlinkVolume)
+	}
+	if v, err := urr.TimeThreshold(); err == nil {
+		ev = ev.Str("time_threshold", v.String())
+	}
+	if t, err := urr.MonitoringTime(); err == nil {
+		ev = ev.Time("monitoring_time", t)
+	}
+	ev.Msg("URR in the request")
+}
+
+// bar writes a buffering action rule: how long the UPF waits before it tells the SMF about downlink data, and how
+// many packets it buffers.
+func (r rules) bar(bar *ie.IE) {
+	ev := r.event()
+	if id, err := bar.BARID(); err == nil {
+		ev = ev.Uint8("bar_id", id)
+	}
+	if v, err := bar.DownlinkDataNotificationDelay(); err == nil {
+		ev = ev.Str("notification_delay", v.String())
+	}
+	if v, err := bar.SuggestedBufferingPacketsCount(); err == nil {
+		ev = ev.Uint8("buffering_packets", v)
+	}
+	if v, err := bar.MTEDTControlInformation(); err == nil {
+		ev = ev.Uint8("mt_edt_control", v)
+	}
+	ev.Msg("BAR in the request")
+}
+
+// interfaceName names a PFCP source or destination interface (TS 29.244 8.2.2, 8.2.24): access, core, n6-lan, ...
+func interfaceName(v uint8, destination bool) string {
+	switch v {
+	case ie.SrcInterfaceAccess:
+		return "access"
+	case ie.SrcInterfaceCore:
+		return "core"
+	case ie.SrcInterfaceSGiLANN6LAN:
+		return "n6-lan"
+	case ie.SrcInterfaceCPFunction:
+		return "cp-function"
+	case ie.DstInterfaceLIFunction: // 4: the LI function as a destination, 5G VN internal as a source
+		if destination {
+			return "li-function"
+		}
+		return "5g-vn-internal"
+	case ie.DstInterface5GVNInternal:
+		if destination {
+			return "5g-vn-internal"
+		}
+	}
+	return fmt.Sprint(v)
+}
+
+// applyActionText names the actions set in a FAR's Apply Action IE (TS 29.244 8.2.26), such as "FORW" or "BUFF+NOCP".
+func applyActionText(a []byte) string {
+	var names []string
+	if len(a) > 0 {
+		names = append(names, flagNames(a[0], "DROP", "FORW", "BUFF", "NOCP", "DUPL", "IPMA", "IPMD", "DFRT")...)
+	}
+	if len(a) > 1 {
+		names = append(names, flagNames(a[1], "EDRT", "BDPN", "DDPN", "FSSM", "MBSU")...)
+	}
+	if len(names) == 0 {
+		return "none"
+	}
+	return strings.Join(names, "+")
+}
+
+// flagText names the bits set in v, lowest bit first, such as "DURAT+VOLUM"; "none" when no named bit is set.
+func flagText(v uint8, names ...string) string {
+	if set := flagNames(v, names...); len(set) > 0 {
+		return strings.Join(set, "+")
+	}
+	return "none"
+}
+
+// flagNames returns the names of the bits set in v: names[0] is bit 0 (value 1), names[1] is bit 1 (value 2), ...
+func flagNames(v uint8, names ...string) []string {
+	var set []string
+	for bit, name := range names {
+		if v&(1<<bit) != 0 {
+			set = append(set, name)
+		}
+	}
+	return set
+}
+
+// gateText names a QER gate status: OPEN (0) lets packets through, CLOSED (1) drops them.
+func gateText(v uint8) string {
+	switch v {
+	case 0:
+		return "OPEN"
+	case 1:
+		return "CLOSED"
+	}
+	return fmt.Sprint(v)
 }

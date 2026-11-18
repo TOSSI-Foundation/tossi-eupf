@@ -58,7 +58,7 @@ func (conn *PfcpConnection) StartUrrReporter(bpf *ebpf.BpfObjects) {
 			conn.sendUrrTimeReports(byID)
 		}
 	}()
-	log.Info().Msg("URR reporter started (volume threshold/quota + time threshold -> Session Report Request)")
+	log.Info().Msg("Usage reporter started: volume threshold, volume quota and time threshold trigger a Session Report Request to the SMF")
 }
 
 // emitUsageReport builds and sends a Session Report Request with one Usage Report
@@ -83,7 +83,7 @@ func (conn *PfcpConnection) emitUsageReport(peerAddr string, remoteSEID uint64, 
 	)
 	udpAddr := &net.UDPAddr{IP: net.ParseIP(peerAddr), Port: 8805}
 	if err := conn.SendMessage(report, udpAddr); err != nil {
-		log.Warn().Msgf("URR report: send to %s failed: %s", peerAddr, err)
+		log.Warn().Str("smf_addr", peerAddr).Err(err).Msg("Usage report not sent to the SMF")
 		return false
 	}
 	return true
@@ -135,8 +135,7 @@ func (conn *PfcpConnection) sendUrrVolumeReport(e ebpf.UrrMapElement, newBits ui
 	if !conn.emitUsageReport(peerAddr, remoteSEID, seq, localUrrID, seqn, trigger, e, dur) {
 		return false
 	}
-	log.Info().Msgf("URR report sent: %s urr=%d seid=%d vol=%d pkts=%d dur=%s -> %s",
-		kind, localUrrID, remoteSEID, e.UplinkVolume+e.DownlinkVolume, e.UplinkPackets+e.DownlinkPackets, dur, peerAddr)
+	log.Info().Str("trigger", kind).Interface("urr_id", localUrrID).Interface("seid", remoteSEID).Interface("bytes", e.UplinkVolume+e.DownlinkVolume).Interface("packets", e.UplinkPackets+e.DownlinkPackets).Str("duration", dur.Round(time.Millisecond).String()).Str("smf_addr", peerAddr).Msg("Usage report sent to the SMF")
 	return true
 }
 
@@ -173,8 +172,7 @@ func (conn *PfcpConnection) sendUrrTimeReports(byID map[uint32]ebpf.UrrMapElemen
 
 	for _, j := range jobs {
 		if conn.emitUsageReport(j.addr, j.remoteSEID, j.seq, j.localUrrID, j.seqn, trigTIMTH, byID[j.globalID], j.dur) {
-			log.Info().Msgf("URR report sent: time(TIMTH) urr=%d seid=%d dur=%s -> %s",
-				j.localUrrID, j.remoteSEID, j.dur, j.addr)
+			log.Info().Str("trigger", "time(TIMTH)").Interface("urr_id", j.localUrrID).Interface("seid", j.remoteSEID).Str("duration", j.dur.Round(time.Millisecond).String()).Str("smf_addr", j.addr).Msg("Usage report sent to the SMF")
 		}
 	}
 }

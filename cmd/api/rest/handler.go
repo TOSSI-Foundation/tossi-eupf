@@ -8,6 +8,7 @@ import (
 
 	_ "github.com/edgecomllc/eupf/cmd/docs"
 	"github.com/edgecomllc/eupf/cmd/ebpf"
+	"github.com/edgecomllc/eupf/cmd/logline"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -41,7 +42,9 @@ func NewApiHandler(bpfObjects *ebpf.BpfObjects, pfcpSrv *core.PfcpConnection, fo
 }
 
 func (h *ApiHandler) InitRoutes() *gin.Engine {
-	router := gin.Default()
+	gin.SetMode(gin.ReleaseMode)
+	router := gin.New()
+	router.Use(logline.AccessLog(), logline.Recovery())
 	config := cors.DefaultConfig()
 	config.AllowAllOrigins = true
 	router.Use(cors.New(config))
@@ -115,7 +118,9 @@ func (h *ApiHandler) initDefaultRoutes(group *gin.RouterGroup) {
 func (h *ApiHandler) InitMetricsRoute() *gin.Engine {
 	core.RegisterMetrics(*h.ForwardPlaneStats, h.PfcpSrv)
 
-	router := gin.Default()
+	gin.SetMode(gin.ReleaseMode)
+	router := gin.New()
+	router.Use(logline.AccessLog(), logline.Recovery())
 	config := cors.DefaultConfig()
 	config.AllowAllOrigins = true
 	router.Use(cors.New(config))

@@ -13,17 +13,17 @@ const flagPresentIPv4 = 2
 func applyPDR(spdrInfo SPDRInfo, mapOperations ebpf.ForwardingPlaneController) error {
 	if spdrInfo.Ipv4 != nil {
 		if err := mapOperations.PutPdrDownlink(spdrInfo.Ipv4, spdrInfo.PdrInfo); err != nil {
-			log.Error().Err(err).Msg("Can't apply IPv4 PDR")
+			log.Error().Err(err).Msg("Downlink IPv4 PDR could not be written to the datapath")
 			return err
 		}
 	} else if spdrInfo.Ipv6 != nil {
 		if err := mapOperations.PutDownlinkPdrIp6(spdrInfo.Ipv6, spdrInfo.PdrInfo); err != nil {
-			log.Error().Err(err).Msg("Can't apply IPv6 PDR")
+			log.Error().Err(err).Msg("Downlink IPv6 PDR could not be written to the datapath")
 			return err
 		}
 	} else {
 		if err := mapOperations.PutPdrUplink(spdrInfo.Teid, spdrInfo.PdrInfo); err != nil {
-			log.Error().Err(err).Msg("Can't apply GTP PDR")
+			log.Error().Err(err).Msg("Uplink GTP-U PDR could not be written to the datapath")
 			return err
 		}
 	}

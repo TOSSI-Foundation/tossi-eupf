@@ -78,7 +78,7 @@ func (gtpPathManager *GtpPathManager) AddGtpPath(gtpPeerAddress string) {
 	defer gtpPathManager.mu.Unlock()
 	if _, ok := gtpPathManager.peers[gtpPeerAddress]; !ok {
 		gtpPathManager.peers[gtpPeerAddress] = &GtpPathStatus{Peer: gtpPeerAddress, State: "unknown"}
-		log.Info().Msgf("GTP path monitoring: added peer %s", gtpPeerAddress)
+		log.Info().Str("gtp_peer", gtpPeerAddress).Msg("GTP-U path monitoring started for a peer")
 	}
 }
 
@@ -126,12 +126,12 @@ func (gtpPathManager *GtpPathManager) Run() {
 						s.ConsecutiveMisses++
 						if s.ConsecutiveMisses >= gtpPathDownThreshold && s.State != "down" {
 							s.State = "down"
-							log.Warn().Msgf("GTP path DOWN: %s (%d consecutive misses)", peer, s.ConsecutiveMisses)
+							log.Warn().Str("gtp_peer", peer).Interface("missed_echoes", s.ConsecutiveMisses).Msg("GTP-U path down: the peer stopped answering echo requests")
 						}
 						log.Trace().Msgf("GTP Echo to %s failed: %v", peer, err)
 					} else {
 						if s.State != "up" {
-							log.Info().Msgf("GTP path UP: %s (rtt %d ms)", peer, elapseTime.Milliseconds())
+							log.Info().Str("gtp_peer", peer).Interface("rtt_ms", elapseTime.Milliseconds()).Msg("GTP-U path up")
 						}
 						s.State = "up"
 						s.ConsecutiveMisses = 0

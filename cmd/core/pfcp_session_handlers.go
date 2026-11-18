@@ -19,17 +19,17 @@ var errNoEstablishedAssociation = fmt.Errorf("no established association")
 
 func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Message, addr string) (message.Message, error) {
 	req := msg.(*message.SessionEstablishmentRequest)
-	log.Info().Msgf("Got Session Establishment Request from: %s.", addr)
+	log.Info().Str("smf_addr", addr).Msg("PFCP session establishment request received")
 	remoteSEID, err := validateRequest(req.NodeID, req.CPFSEID)
 	if err != nil {
-		log.Warn().Msgf("Rejecting Session Establishment Request from: %s (missing NodeID or F-SEID)", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP session establishment rejected: no node ID or F-SEID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseMandatoryIEMissing)).Inc()
 		return message.NewSessionEstablishmentResponse(0, 0, 0, req.Sequence(), 0, newIeNodeID(conn.nodeId), convertErrorToIeCause(err)), nil
 	}
 
 	association, ok := conn.NodeAssociations[addr]
 	if !ok {
-		log.Warn().Msgf("Rejecting Session Establishment Request from: %s (no association)", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP session establishment rejected: no PFCP association with this SMF")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseNoEstablishedPFCPAssociation)).Inc()
 		return message.NewSessionEstablishmentResponse(0, 0, 0, req.Sequence(), 0, newIeNodeID(conn.nodeId), ie.NewCause(ie.CauseNoEstablishedPFCPAssociation)), nil
 	}
@@ -48,16 +48,16 @@ func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Mes
 		for _, far := range req.CreateFAR {
 			farInfo, err := composeFarInfo(far, ebpf.FarInfo{})
 			if err != nil {
-				log.Error().Err(err).Msg("Error extracting FAR info")
+				log.Error().Err(err).Msg("FAR could not be read from the request")
 				return err
 			}
 
 			farid, _ := far.FARID()
-			log.Info().Msgf("Saving FAR info to session: %d, %+v", farid, farInfo)
+			log.Info().Interface("far_id", farid).Interface("far", farInfo).Msg("FAR saved")
 			if internalId, err := mapOperations.NewFar(farInfo); err == nil {
 				session.NewFar(farid, internalId, farInfo)
 			} else {
-				log.Error().Err(err).Msg("Can't put FAR")
+				log.Error().Err(err).Msg("FAR could not be written to the datapath")
 				return err
 			}
 		}
@@ -69,11 +69,11 @@ func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Mes
 				return fmt.Errorf("QER ID missing")
 			}
 			updateQer(&qerInfo, qer)
-			log.Info().Msgf("Saving QER info to session: %d, %+v", qerId, qerInfo)
+			log.Info().Interface("qer_id", qerId).Interface("qer", qerInfo).Msg("QER saved")
 			if internalId, err := mapOperations.NewQer(qerInfo); err == nil {
 				session.NewQer(qerId, internalId, qerInfo)
 			} else {
-				log.Error().Err(err).Msg("Can't put QER")
+				log.Error().Err(err).Msg("QER could not be written to the datapath")
 				return err
 			}
 		}
@@ -85,7 +85,7 @@ func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Mes
 				return fmt.Errorf("URR ID missing")
 			}
 			updateUrr(&urrInfo, urr)
-			log.Info().Msgf("Saving URR info to session: %d, %+v", urrId, urrInfo)
+			log.Info().Interface("urr_id", urrId).Interface("urr", urrInfo).Msg("URR saved")
 			if internalId, err := mapOperations.NewUrr(urrInfo); err == nil {
 				session.NewUrr(urrId, internalId, urrInfo)
 				// Time Threshold -> report on elapsed duration (handled in Go, wall-clock).
@@ -93,7 +93,7 @@ func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Mes
 					session.SetUrrTimeThreshold(urrId, uint32(td.Seconds()))
 				}
 			} else {
-				log.Error().Err(err).Msg("Can't put URR")
+				log.Error().Err(err).Msg("URR could not be written to the datapath")
 				return err
 			}
 		}
@@ -115,7 +115,7 @@ func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Mes
 					return err
 				}
 			} else {
-				log.Error().Err(err).Msg("error extracting PDR info")
+				log.Error().Err(err).Msg("PDR could not be read from the request")
 				return err
 			}
 		}
@@ -124,7 +124,7 @@ func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Mes
 	}()
 
 	if err != nil {
-		log.Warn().Msgf("Rejecting Session Establishment Request from: %s (error in applying IEs)", err)
+		log.Warn().Err(err).Str("smf_addr", addr).Msg("PFCP session establishment rejected: its rules could not be applied")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseRuleCreationModificationFailure)).Inc()
 		return message.NewSessionEstablishmentResponse(0, 0, remoteSEID.SEID, req.Sequence(), 0, newIeNodeID(conn.nodeId), ie.NewCause(ie.CauseRuleCreationModificationFailure)), nil
 	}
@@ -145,16 +145,16 @@ func HandlePfcpSessionEstablishmentRequest(conn *PfcpConnection, msg message.Mes
 	// Send SessionEstablishmentResponse
 	estResp := message.NewSessionEstablishmentResponse(0, 0, remoteSEID.SEID, req.Sequence(), 0, additionalIEs...)
 	PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseRequestAccepted)).Inc()
-	log.Info().Msgf("Session Establishment Request from %s accepted.", addr)
+	log.Info().Str("smf_addr", addr).Interface("smf_seid", remoteSEID.SEID).Msg("PFCP session established")
 	return estResp, nil
 }
 
 func HandlePfcpSessionDeletionRequest(conn *PfcpConnection, msg message.Message, addr string) (message.Message, error) {
 	req := msg.(*message.SessionDeletionRequest)
-	log.Info().Msgf("Got Session Deletion Request from: %s. \n", addr)
+	log.Info().Str("smf_addr", addr).Msg("PFCP session deletion request received")
 	association, ok := conn.NodeAssociations[addr]
 	if !ok {
-		log.Warn().Msgf("Rejecting Session Deletion Request from: %s (no association)", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP session deletion rejected: no PFCP association with this SMF")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseNoEstablishedPFCPAssociation)).Inc()
 		return message.NewSessionDeletionResponse(0, 0, 0, req.Sequence(), 0, ie.NewCause(ie.CauseNoEstablishedPFCPAssociation)), nil
 	}
@@ -162,7 +162,7 @@ func HandlePfcpSessionDeletionRequest(conn *PfcpConnection, msg message.Message,
 
 	session, ok := association.Sessions[req.SEID()]
 	if !ok {
-		log.Warn().Msgf("Rejecting Session Deletion Request from: %s (unknown SEID)", addr)
+		log.Warn().Str("smf_addr", addr).Interface("seid", req.SEID()).Msg("PFCP session deletion rejected: unknown SEID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseSessionContextNotFound)).Inc()
 		return message.NewSessionDeletionResponse(0, 0, 0, req.Sequence(), 0, ie.NewCause(ie.CauseSessionContextNotFound)), nil
 	}
@@ -190,7 +190,7 @@ func HandlePfcpSessionDeletionRequest(conn *PfcpConnection, msg message.Message,
 	for id, urr := range session.URRs {
 		err, urrInfo := mapOperations.DeleteUrr(urr.GlobalId)
 		if err != nil {
-			log.Error().Msgf("WARN: mapOperations failed to delete URR: %d, %s", id, err.Error())
+			log.Error().Interface("urr_id", id).Err(err).Msg("URR could not be removed from the datapath")
 			continue
 		}
 		urr.ReportSeqNumber = urr.ReportSeqNumber + 1
@@ -229,20 +229,20 @@ func HandlePfcpSessionDeletionRequest(conn *PfcpConnection, msg message.Message,
 
 func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Message, addr string) (message.Message, error) {
 	req := msg.(*message.SessionModificationRequest)
-	log.Info().Msgf("Got Session Modification Request from: %s. \n", addr)
+	log.Info().Str("smf_addr", addr).Msg("PFCP session modification request received")
 
-	log.Info().Msgf("Finding association for %s", addr)
+	log.Info().Str("smf_addr", addr).Msg("Looking up the PFCP association")
 	association, ok := conn.NodeAssociations[addr]
 	if !ok {
-		log.Warn().Msgf("Rejecting Session Modification Request from: %s (no association)", addr)
+		log.Warn().Str("smf_addr", addr).Msg("PFCP session modification rejected: no PFCP association with this SMF")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseNoEstablishedPFCPAssociation)).Inc()
 		return message.NewSessionModificationResponse(0, 0, req.SEID(), req.Sequence(), 0, ie.NewCause(ie.CauseNoEstablishedPFCPAssociation)), nil
 	}
 
-	log.Info().Msgf("Finding session %d", req.SEID())
+	log.Info().Interface("seid", req.SEID()).Msg("Looking up the PFCP session")
 	session, ok := association.Sessions[req.SEID()]
 	if !ok {
-		log.Warn().Msgf("Rejecting Session Modification Request from: %s (unknown SEID)", addr)
+		log.Warn().Str("smf_addr", addr).Interface("seid", req.SEID()).Msg("PFCP session modification rejected: unknown SEID")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseSessionContextNotFound)).Inc()
 		return message.NewSessionModificationResponse(0, 0, 0, req.Sequence(), 0, ie.NewCause(ie.CauseSessionContextNotFound)), nil
 	}
@@ -272,16 +272,16 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 		for _, far := range req.CreateFAR {
 			farInfo, err := composeFarInfo(far, ebpf.FarInfo{})
 			if err != nil {
-				log.Warn().Err(err).Msg("Error extracting FAR info")
+				log.Warn().Err(err).Msg("FAR could not be read from the request")
 				return err
 			}
 
 			farid, _ := far.FARID()
-			log.Info().Msgf("Saving FAR info to session: %d, %+v", farid, farInfo)
+			log.Info().Interface("far_id", farid).Interface("far", farInfo).Msg("FAR saved")
 			if internalId, err := mapOperations.NewFar(farInfo); err == nil {
 				session.NewFar(farid, internalId, farInfo)
 			} else {
-				log.Error().Err(err).Msg("Can't put FAR")
+				log.Error().Err(err).Msg("FAR could not be written to the datapath")
 				return err
 			}
 		}
@@ -294,23 +294,23 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 			sFarInfo := session.GetFar(farid)
 			sFarInfo.FarInfo, err = composeFarInfo(far, sFarInfo.FarInfo)
 			if err != nil {
-				log.Warn().Err(err).Msg("Error extracting FAR info")
+				log.Warn().Err(err).Msg("FAR could not be read from the request")
 				return err
 			}
-			log.Info().Msgf("Updating FAR info: %d, %+v", farid, sFarInfo)
+			log.Info().Interface("far_id", farid).Interface("far", sFarInfo).Msg("FAR updated")
 			session.UpdateFar(farid, sFarInfo.FarInfo)
 			if err := mapOperations.UpdateFar(sFarInfo.GlobalId, sFarInfo.FarInfo); err != nil {
-				log.Error().Err(err).Msg("Can't update FAR")
+				log.Error().Err(err).Msg("FAR could not be updated in the datapath")
 				return err
 			}
 		}
 
 		for _, far := range req.RemoveFAR {
 			farid, _ := far.FARID()
-			log.Info().Msgf("Removing FAR: %d", farid)
+			log.Info().Interface("far_id", farid).Msg("FAR removed")
 			sFarInfo := session.RemoveFar(farid)
 			if err := mapOperations.DeleteFar(sFarInfo.GlobalId); err != nil {
-				log.Error().Err(err).Msg("Can't remove FAR")
+				log.Error().Err(err).Msg("FAR could not be removed from the datapath")
 				return err
 			}
 		}
@@ -322,11 +322,11 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 				return fmt.Errorf("QER ID missing")
 			}
 			updateQer(&qerInfo, qer)
-			log.Info().Msgf("Saving QER info to session: %d, %+v", qerId, qerInfo)
+			log.Info().Interface("qer_id", qerId).Interface("qer", qerInfo).Msg("QER saved")
 			if internalId, err := mapOperations.NewQer(qerInfo); err == nil {
 				session.NewQer(qerId, internalId, qerInfo)
 			} else {
-				log.Error().Err(err).Msg("Can't put QER")
+				log.Error().Err(err).Msg("QER could not be written to the datapath")
 				return err
 			}
 		}
@@ -338,10 +338,10 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 			}
 			sQerInfo := session.GetQer(qerId)
 			updateQer(&sQerInfo.QerInfo, qer)
-			log.Info().Msgf("Updating QER ID: %d, QER Info: %+v", qerId, sQerInfo)
+			log.Info().Interface("qer_id", qerId).Interface("qer", sQerInfo).Msg("QER updated")
 			session.UpdateQer(qerId, sQerInfo.QerInfo)
 			if err := mapOperations.UpdateQer(sQerInfo.GlobalId, sQerInfo.QerInfo); err != nil {
-				log.Error().Err(err).Msg("Can't update QER")
+				log.Error().Err(err).Msg("QER could not be updated in the datapath")
 				return err
 			}
 		}
@@ -351,10 +351,10 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 			if err != nil {
 				return fmt.Errorf("QER ID missing")
 			}
-			log.Info().Msgf("Removing QER ID: %d", qerId)
+			log.Info().Interface("qer_id", qerId).Msg("QER removed")
 			sQerInfo := session.RemoveQer(qerId)
 			if err := mapOperations.DeleteQer(sQerInfo.GlobalId); err != nil {
-				log.Error().Err(err).Msg("Can't remove QER")
+				log.Error().Err(err).Msg("QER could not be removed from the datapath")
 				return err
 			}
 		}
@@ -366,7 +366,7 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 				return fmt.Errorf("URR ID missing")
 			}
 			updateUrr(&urrInfo, urr)
-			log.Info().Msgf("Saving URR info to session: %d, %+v", urrId, urrInfo)
+			log.Info().Interface("urr_id", urrId).Interface("urr", urrInfo).Msg("URR saved")
 			if internalId, err := mapOperations.NewUrr(urrInfo); err == nil {
 				session.NewUrr(urrId, internalId, urrInfo)
 				// Time Threshold -> report on elapsed duration (handled in Go, wall-clock).
@@ -374,7 +374,7 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 					session.SetUrrTimeThreshold(urrId, uint32(td.Seconds()))
 				}
 			} else {
-				log.Error().Err(err).Msg("Can't put URR")
+				log.Error().Err(err).Msg("URR could not be written to the datapath")
 				return err
 			}
 		}
@@ -386,10 +386,10 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 			}
 			sUrrInfo := session.GetUrr(urrId)
 			updateUrr(&sUrrInfo.UrrInfo, urr)
-			log.Info().Msgf("Updating URR ID: %d, URR Info: %+v", urrId, sUrrInfo)
+			log.Info().Interface("urr_id", urrId).Interface("urr", sUrrInfo).Msg("URR updated")
 			session.UpdateUrr(urrId, sUrrInfo.UrrInfo)
 			if err := mapOperations.UpdateUrr(sUrrInfo.GlobalId, sUrrInfo.UrrInfo); err != nil {
-				log.Error().Err(err).Msg("Can't update URR")
+				log.Error().Err(err).Msg("URR could not be updated in the datapath")
 				return err
 			}
 		}
@@ -399,12 +399,12 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 			if err != nil {
 				return fmt.Errorf("URR ID missing")
 			}
-			log.Info().Msgf("Removing URR ID: %d", urrId)
+			log.Info().Interface("urr_id", urrId).Msg("URR removed")
 			sUrrInfo := session.RemoveUrr(urrId)
 
 			err, urrInfo := mapOperations.DeleteUrr(sUrrInfo.GlobalId)
 			if err != nil {
-				log.Error().Err(err).Msg("Can't remove URR")
+				log.Error().Err(err).Msg("URR could not be removed from the datapath")
 				return err
 			}
 
@@ -422,7 +422,7 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 			// PDR should be created last, because we need to reference FARs and QERs global id
 			pdrId, err := pdr.PDRID()
 			if err != nil {
-				log.Warn().Err(err).Msg("PDR ID missing")
+				log.Warn().Err(err).Msg("PDR has no ID")
 				return err
 			}
 
@@ -436,7 +436,7 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 					return err
 				}
 			} else {
-				log.Info().Err(err).Msg("Error extracting PDR info")
+				log.Warn().Err(err).Msg("PDR could not be read from the request")
 				return err
 			}
 		}
@@ -454,7 +454,7 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 					return err
 				}
 			} else {
-				log.Warn().Err(err).Msg("Error extracting PDR info")
+				log.Warn().Err(err).Msg("PDR could not be read from the request")
 				return err
 			}
 		}
@@ -462,11 +462,11 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 		for _, pdr := range req.RemovePDR {
 			pdrId, _ := pdr.PDRID()
 			if _, ok := session.PDRs[uint32(pdrId)]; ok {
-				log.Info().Msgf("Removing uplink PDR: %d", pdrId)
+				log.Info().Interface("pdr_id", pdrId).Msg("Uplink PDR removed")
 				sPDRInfo := session.RemovePDR(uint32(pdrId))
 
 				if err := pdrContext.deletePDR(sPDRInfo, mapOperations); err != nil {
-					log.Error().Err(err).Msg("Failed to remove uplink PDR")
+					log.Error().Err(err).Msg("Uplink PDR could not be removed from the datapath")
 					return err
 				}
 			}
@@ -475,7 +475,7 @@ func HandlePfcpSessionModificationRequest(conn *PfcpConnection, msg message.Mess
 		return nil
 	}()
 	if err != nil {
-		log.Warn().Msgf("Rejecting Session Modification Request from: %s (failed to apply rules)", err)
+		log.Warn().Err(err).Str("smf_addr", addr).Msg("PFCP session modification rejected: its rules could not be applied")
 		PfcpMessageRxErrors.WithLabelValues(msg.MessageTypeName(), causeToString(ie.CauseRuleCreationModificationFailure)).Inc()
 		return message.NewSessionModificationResponse(0, 0, session.RemoteSEID, req.Sequence(), 0, ie.NewCause(ie.CauseRuleCreationModificationFailure)), nil
 	}
@@ -505,7 +505,7 @@ func convertErrorToIeCause(err error) *ie.IE {
 	case errNoEstablishedAssociation:
 		return ie.NewCause(ie.CauseNoEstablishedPFCPAssociation)
 	default:
-		log.Warn().Err(err).Msg("Unknown error")
+		log.Warn().Err(err).Msg("Unexpected error: the request is rejected")
 		return ie.NewCause(ie.CauseRequestRejected)
 	}
 }
@@ -596,7 +596,7 @@ func composeFarInfo(far *ie.IE, farInfo ebpf.FarInfo) (ebpf.FarInfo, error) {
 	if err == nil {
 		outerHeaderCreationIndex := findIEindex(forward, 84) // IE Type Outer Header Creation
 		if outerHeaderCreationIndex == -1 {
-			log.Warn().Msg("No OuterHeaderCreation")
+			log.Warn().Msg("Forwarding parameters have no outer header creation")
 		} else {
 			outerHeaderCreation, _ := forward[outerHeaderCreationIndex].OuterHeaderCreation()
 			farInfo.OuterHeaderCreation = uint8(outerHeaderCreation.OuterHeaderCreationDescription >> 8)
@@ -609,7 +609,7 @@ func composeFarInfo(far *ie.IE, farInfo ebpf.FarInfo) (ebpf.FarInfo, error) {
 				AddGtpPeerForMonitoring(fmt.Sprintf("%s:2152", net.IP(outerHeaderCreation.IPv4Address).String()))
 			}
 			if outerHeaderCreation.HasIPv6() {
-				log.Warn().Msg("IPv6 not supported yet, ignoring")
+				log.Warn().Msg("IPv6 outer header not supported yet: the FAR is refused")
 				return ebpf.FarInfo{}, fmt.Errorf("IPv6 not supported yet")
 			}
 		}

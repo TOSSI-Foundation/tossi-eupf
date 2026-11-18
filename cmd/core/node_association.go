@@ -60,7 +60,7 @@ func (association *NodeAssociation) ScheduleHeartbeat(conn *PfcpConnection) {
 		case <-heartbeatTimeout.C:
 			failedHeartbeats++
 			if failedHeartbeats >= config.Conf.HeartbeatRetries {
-				log.Warn().Msgf("the number of unanswered heartbeats has reached the limit, association deleted: %s", association.Addr)
+				log.Warn().Str("smf_addr", association.Addr).Msg("PFCP association removed: the SMF left too many heartbeats unanswered")
 				conn.heartbeatFailedC <- association.Addr
 				return
 			}
@@ -71,7 +71,7 @@ func (association *NodeAssociation) ScheduleHeartbeat(conn *PfcpConnection) {
 				<-time.After(time.Duration(config.Conf.HeartbeatInterval) * time.Second)
 			}
 		case <-ctx.Done():
-			log.Info().Msgf("HeartbeatScheduler context done | association address: %s", association.Addr)
+			log.Info().Str("smf_addr", association.Addr).Msg("PFCP heartbeats stopped for the association")
 			return
 		}
 	}

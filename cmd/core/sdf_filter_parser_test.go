@@ -30,6 +30,16 @@ func TestSdfFilterParseValid(t *testing.T) {
 		{FlowDescription: "permit out ip from any to any", Protocol: 1,
 			SrcType: 0, SrcAddress: "<nil>", SrcMask: "<nil>", SrcPortLower: 0, SrcPortUpper: 65535,
 			DstType: 0, DstAddress: "<nil>", DstMask: "<nil>", DstPortLower: 0, DstPortUpper: 65535},
+		// The protocol as a number, as the core writes it (TS 29.212): the RTP flow of a VoNR call on server one.
+		{FlowDescription: "permit out 17 from 192.168.1.111 30034 to 172.251.253.248 50044", Protocol: 3,
+			SrcType: 1, SrcAddress: "192.168.1.111", SrcMask: "ffffffff", SrcPortLower: 30034, SrcPortUpper: 30034,
+			DstType: 1, DstAddress: "172.251.253.248", DstMask: "ffffffff", DstPortLower: 50044, DstPortUpper: 50044},
+		{FlowDescription: "permit out 6 from any to assigned", Protocol: 2,
+			SrcType: 0, SrcAddress: "<nil>", SrcMask: "<nil>", SrcPortLower: 0, SrcPortUpper: 65535,
+			DstType: 0, DstAddress: "<nil>", DstMask: "<nil>", DstPortLower: 0, DstPortUpper: 65535},
+		{FlowDescription: "permit out 1 from any to any", Protocol: 0,
+			SrcType: 0, SrcAddress: "<nil>", SrcMask: "<nil>", SrcPortLower: 0, SrcPortUpper: 65535,
+			DstType: 0, DstAddress: "<nil>", DstMask: "<nil>", DstPortLower: 0, DstPortUpper: 65535},
 	}
 
 	for i := 0; i < len(fds); i++ {

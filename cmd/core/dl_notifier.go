@@ -35,7 +35,7 @@ type dlNotifyEvent struct {
 func (conn *PfcpConnection) StartDlDataNotifier(bpf *ebpf.BpfObjects) {
 	rd, err := ringbuf.NewReader(bpf.IpEntrypointObjects.DlNotifyRingbuf)
 	if err != nil {
-		log.Error().Msgf("DL notifier: cannot open ring buffer: %s", err)
+		log.Error().Err(err).Msg("Downlink data notifier could not open its eBPF ring buffer")
 		return
 	}
 
@@ -75,7 +75,7 @@ func (conn *PfcpConnection) StartDlDataNotifier(bpf *ebpf.BpfObjects) {
 			conn.sendDownlinkDataReport(ueIP)
 		}
 	}()
-	log.Info().Msg("DL data notifier started (buffered downlink -> Downlink Data Report)")
+	log.Info().Msg("Downlink data notifier started: buffered downlink packets trigger a Downlink Data Report to the SMF")
 }
 
 // sendDownlinkDataReport finds the session owning the UE address and emits a
@@ -110,7 +110,7 @@ func (conn *PfcpConnection) sendDownlinkDataReport(ueIP net.IP) {
 	conn.associationMutex.Unlock()
 
 	if !found {
-		log.Warn().Msgf("DL Data Report: no session found for UE %s", ueIP)
+		log.Warn().Stringer("ue_ip", ueIP).Msg("Downlink data for a UE without a session")
 		return
 	}
 
@@ -120,8 +120,8 @@ func (conn *PfcpConnection) sendDownlinkDataReport(ueIP net.IP) {
 	)
 	udpAddr := &net.UDPAddr{IP: net.ParseIP(peerAddr), Port: 8805}
 	if err := conn.SendMessage(report, udpAddr); err != nil {
-		log.Warn().Msgf("DL Data Report: send to %s failed: %s", peerAddr, err)
+		log.Warn().Str("smf_addr", peerAddr).Err(err).Msg("Downlink Data Report not sent to the SMF")
 		return
 	}
-	log.Info().Msgf("Downlink Data Report sent: UE=%s pdr=%d seid=%d -> %s", ueIP, pdrID, remoteSEID, peerAddr)
+	log.Info().Stringer("ue_ip", ueIP).Interface("pdr_id", pdrID).Interface("seid", remoteSEID).Str("smf_addr", peerAddr).Msg("Downlink Data Report sent to the SMF")
 }

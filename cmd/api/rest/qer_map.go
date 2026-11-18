@@ -18,7 +18,7 @@ import (
 //	@Router			/qer_map [get]
 func (h *ApiHandler) listQerMapContent(c *gin.Context) {
 	if elements, err := ebpf.ListQerMapContents(h.BpfObjects.IpEntrypointObjects.QerMap); err != nil {
-		log.Info().Msgf("Error reading map: %s", err.Error())
+		log.Warn().Err(err).Msg("QER map could not be read")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 	} else {
 		c.IndentedJSON(http.StatusOK, elements)
@@ -36,7 +36,7 @@ func (h *ApiHandler) listQerMapContent(c *gin.Context) {
 func (h *ApiHandler) getQerValue(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		log.Info().Msgf("Error converting id to int: %s", err.Error())
+		log.Warn().Err(err).Msg("API request has an ID that is not a number")
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

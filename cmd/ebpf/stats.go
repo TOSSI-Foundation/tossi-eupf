@@ -69,7 +69,7 @@ func (stat *UpfXdpActionStatistic) getUpfXdpStatisticField(field uint32) uint64 
 	var statistics []IpEntrypointUpfStatistic
 	err := stat.BpfObjects.UpfExtStat.Lookup(uint32(0), &statistics)
 	if err != nil {
-		log.Info().Msg(err.Error())
+		log.Warn().Err(err).Msg("Packet statistics could not be read from the eBPF map")
 		return 0
 	}
 
@@ -108,7 +108,7 @@ func (stat *UpfXdpActionStatistic) GetUpfExtStat() UpfCounters {
 	var counters UpfCounters
 	err := stat.BpfObjects.UpfExtStat.Lookup(uint32(0), &statistics)
 	if err != nil {
-		log.Info().Msg(err.Error())
+		log.Warn().Err(err).Msg("Packet statistics could not be read from the eBPF map")
 		return counters
 	}
 
@@ -126,7 +126,7 @@ func (stat *UpfXdpActionStatistic) GetUpfExtStatDelta() UpfCounters {
 	var counters UpfCounters
 	err := stat.BpfObjects.UpfExtStat.Lookup(uint32(0), &statistics)
 	if err != nil {
-		log.Info().Msg(err.Error())
+		log.Warn().Err(err).Msg("Packet statistics could not be read from the eBPF map")
 		return counters
 	}
 
@@ -174,7 +174,7 @@ func (stat *UpfXdpActionStatistic) GetUpfRouteStat() IpEntrypointRouteStat {
 
 	err := stat.BpfObjects.UpfRouteStat.Lookup(uint32(0), &statistics)
 	if err != nil {
-		log.Warn().Msgf("failed to get upf_route_stat: %s" + err.Error())
+		log.Warn().Err(err).Msg("Route statistics could not be read from the eBPF map")
 		return counters
 	}
 
@@ -192,7 +192,7 @@ func (stat *UpfXdpActionStatistic) GetUpfRouteStatDelta() IpEntrypointRouteStat 
 
 	err := stat.BpfObjects.UpfRouteStat.Lookup(uint32(0), &statistics)
 	if err != nil {
-		log.Warn().Msgf("failed to get upf_route_stat: %s" + err.Error())
+		log.Warn().Err(err).Msg("Route statistics could not be read from the eBPF map")
 		return counters
 	}
 

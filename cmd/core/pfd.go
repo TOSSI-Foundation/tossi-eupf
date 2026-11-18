@@ -36,13 +36,13 @@ func HandlePfcpPFDManagementRequest(conn *PfcpConnection, msg message.Message, a
 	if !ok {
 		return nil, fmt.Errorf("unexpected message type for PFD Management Request")
 	}
-	log.Info().Msgf("Got PFD Management Request from: %s", addr)
+	log.Info().Str("smf_addr", addr).Msg("PFD management request received")
 
 	// go-pfcp PFDContents parsing can panic on malformed input — guard it and
 	// reply with a rejection instead of crashing.
 	defer func() {
 		if r := recover(); r != nil {
-			log.Warn().Msgf("PFD Management Request parse panic from %s: %v", addr, r)
+			log.Warn().Str("smf_addr", addr).Str("panic", fmt.Sprint(r)).Msg("PFD management request could not be parsed")
 			resp = message.NewPFDManagementResponse(req.SequenceNumber, ie.NewCause(ie.CauseRequestRejected), nil)
 			err = nil
 		}
@@ -72,7 +72,7 @@ func HandlePfcpPFDManagementRequest(conn *PfcpConnection, msg message.Message, a
 			}
 		}
 		newPFDs[id] = app
-		log.Info().Msgf("PFD stored: app-id %q -> %v", id, app.FlowDescs)
+		log.Info().Str("app_id", id).Strs("flows", app.FlowDescs).Msg("PFD stored")
 	}
 
 	conn.appPFDsMutex.Lock()
@@ -122,7 +122,7 @@ func resolveAppPFDFilter(pdi []*ie.IE) *ebpf.SdfFilter {
 	}
 	for _, fd := range pfdResolver(appID) {
 		if parsed, err := ParseSdfFilter(fd); err == nil {
-			log.Info().Msgf("PDR app-id %q resolved via PFD to SDF filter: %s", appID, fd)
+			log.Info().Str("app_id", appID).Str("sdf_filter", fd).Msg("PDR application ID resolved to an SDF filter through its PFD")
 			return &parsed
 		}
 	}

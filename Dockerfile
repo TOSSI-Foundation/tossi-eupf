@@ -1,4 +1,4 @@
-FROM golang:1.22-bookworm AS builder
+FROM golang:1.27.1-bookworm@sha256:648f440f42a0958804efb24df176f806f9d353b41f1c0627f666428e40310f6b AS builder
 
 WORKDIR /app
 
@@ -9,6 +9,9 @@ RUN apt update \
 
 RUN go install github.com/swaggo/swag/cmd/swag@v1.8.12
 
+# Tossi-libs (go.mod: replace => ../../Tossi-libs) is a second input of the build:
+#   docker build --build-context tossilibs=<path to Tossi-libs> ...
+COPY --from=tossilibs . /Tossi-libs
 COPY go.mod go.sum ./
 COPY cmd cmd
 
@@ -18,7 +21,9 @@ RUN BPF_CFLAGS="" \
     && if [ "$BPF_ENABLE_LOG" = "1" ]; then BPF_CFLAGS="$BPF_CFLAGS -DENABLE_LOG"; fi \
     && if [ "$BPF_ENABLE_ROUTE_CACHE" = "1" ]; then BPF_CFLAGS="$BPF_CFLAGS -DENABLE_ROUTE_CACHE"; fi \
     && BPF_CFLAGS=$BPF_CFLAGS go generate -v ./cmd/...
-RUN CGO_ENABLED=0 go build -v -o bin/eupf ./cmd/
+# the version and build the TossiCore start line names (set by the image build)
+ARG TOSSI_LDFLAGS
+RUN CGO_ENABLED=0 go build -v -ldflags "${TOSSI_LDFLAGS}" -o bin/eupf ./cmd/
 
 FROM alpine:3.24 AS runtime
 

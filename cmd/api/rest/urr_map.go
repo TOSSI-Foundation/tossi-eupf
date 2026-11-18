@@ -22,7 +22,7 @@ import (
 //	@Router			/urr_map [get]
 func (h *ApiHandler) listUrrMapContent(c *gin.Context) {
 	if elements, err := ebpf.ListUrrMapContents(h.BpfObjects.IpEntrypointObjects.UrrMap); err != nil {
-		log.Info().Msgf("Error reading URR map: %s", err.Error())
+		log.Warn().Err(err).Msg("URR map could not be read")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 	} else {
 		c.IndentedJSON(http.StatusOK, elements)
@@ -57,7 +57,7 @@ func (h *ApiHandler) setUrrLimits(c *gin.Context) {
 		return
 	}
 	if err := ebpf.SetUrrLimits(h.BpfObjects.IpEntrypointObjects.UrrMap, uint32(id), body.VolThreshold, body.VolQuota); err != nil {
-		log.Info().Msgf("Error setting URR limits: %s", err.Error())
+		log.Warn().Err(err).Msg("URR limits could not be set")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

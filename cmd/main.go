@@ -16,6 +16,7 @@ import (
 	"github.com/edgecomllc/eupf/cmd/core"
 	"github.com/edgecomllc/eupf/cmd/ebpf"
 
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"github.com/cilium/ebpf/link"
 	"github.com/edgecomllc/eupf/cmd/config"
 	"github.com/rs/zerolog"
@@ -28,13 +29,11 @@ func main() {
 	stopper := make(chan os.Signal, 1)
 	signal.Notify(stopper, os.Interrupt, syscall.SIGTERM)
 
+	core.InitLogger()
 	config.Init()
 
-	// Warning: inefficient log writing.
-	// As zerolog docs says: "Pretty logging on the console is made possible using the provided (but inefficient) zerolog.ConsoleWriter."
-	core.InitLogger()
 	if err := core.SetLoggerLevel(config.Conf.LoggingLevel); err != nil {
-		log.Error().Msgf("Logger configuring error: %s. Using '%s' level", err.Error(), zerolog.GlobalLevel().String())
+		log.Error().Str("error", err.Error()).Str("level", zerolog.GlobalLevel().String()).Msg("Log level not understood: keeping the current level")
 	}
 
 	if err := ebpf.IncreaseResourceLimits(); err != nil {
@@ -77,14 +76,14 @@ func main() {
 		}
 		defer l.Close()
 
-		log.Info().Msgf("Attached XDP program to iface %q (index %d)", iface.Name, iface.Index)
+		log.Info().Str("interface", iface.Name).Interface("index", iface.Index).Msg("XDP program attached")
 	}
 
-	log.Info().Msgf("Initialize resources: UEIP pool (CIDR: \"%s\"), TEID pool (size: %d)", config.Conf.UEIPPool, config.Conf.FTEIDPool)
+	log.Info().Str("ue_ip_pool", config.Conf.UEIPPool).Interface("teid_pool_size", config.Conf.FTEIDPool).Msg("Resource pools set up")
 	var err error
 	resourceManager, err := service.NewResourceManager(config.Conf.UEIPPool, config.Conf.FTEIDPool)
 	if err != nil {
-		log.Error().Msgf("failed to create ResourceManager - err: %v", err)
+		log.Error().Err(err).Msg("Resource pools could not be set up")
 	}
 
 	// Create PFCP connection
@@ -102,6 +101,8 @@ func main() {
 	pfcpConn.SetRemoteNodes(remoteNodes)
 	go pfcpConn.Run()
 	defer pfcpConn.Close()
+	log.Info().Str("category", "MAIN").Fields(tossilog.ReadyFields("pfcp_addr", config.Conf.PfcpAddress,
+		"n3_addr", config.Conf.N3Address)).Msg("TossiCore UPF ready")
 
 	// URR threshold/quota reporting: poll the URR flags set by the datapath and
 	// emit PFCP Session Report Requests to the SMF.
@@ -150,8 +151,18 @@ func main() {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 
+	// The TossiCore status line, every TOSSI_STATUS_INTERVAL (none when it is 0: a nil channel never fires).
+	var statusTick <-chan time.Time
+	if every := tossilog.StatusInterval(); every > 0 {
+		status := time.NewTicker(every)
+		defer status.Stop()
+		statusTick = status.C
+	}
+
 	for {
 		select {
+		case <-statusTick:
+			log.Info().Str("category", "MAIN").Fields(tossilog.StatusFields(pfcpConn.StatusNumbers)).Msg("TossiCore UPF status")
 		case <-ticker.C:
 			// s, err := FormatMapContents(bpfObjects.UpfXdpObjects.UpfPipeline)
 			// if err != nil {
@@ -160,7 +171,7 @@ func main() {
 			// }
 			// log.Printf("Pipeline map contents:\n%s", s)
 		case <-stopper:
-			log.Info().Msgf("Received signal, exiting program..")
+			log.Info().Str("category", "MAIN").Msg("TossiCore UPF stopping")
 			return
 		}
 	}
