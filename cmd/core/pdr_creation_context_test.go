@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"github.com/edgecomllc/eupf/cmd/core/service"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/core/service"
 	"github.com/wmnsk/go-pfcp/ie"
 )
 

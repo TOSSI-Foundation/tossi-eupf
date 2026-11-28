@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/edgecomllc/eupf/cmd/ebpf"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/ebpf"
 )
 
 func TestSdfFilterParseValid(t *testing.T) {

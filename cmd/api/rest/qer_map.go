@@ -1,7 +1,7 @@
 package rest
 
 import (
-	"github.com/edgecomllc/eupf/cmd/ebpf"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/ebpf"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 	"net/http"

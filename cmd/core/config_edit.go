@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 
-	"github.com/edgecomllc/eupf/cmd/config"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/config"
 
 	"github.com/rs/zerolog"
 )

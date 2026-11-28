@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edgecomllc/eupf/cmd/ebpf"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/ebpf"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"
 )

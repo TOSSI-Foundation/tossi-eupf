@@ -38,7 +38,7 @@ We are using [Viper](https://github.com/spf13/viper) for configuration handling,
 - configuration file value
 - default value
 
-_NOTE:_ as of [commit](https://github.com/edgecomllc/eupf/commit/ea56431df2f74cb2eabe85052d8762fe95848711) we are currently only support IPv4 NodeID.
+_NOTE:_ as of [commit](https://github.com/TOSSI-Foundation/tossi-eupf/commit/ea56431df2f74cb2eabe85052d8762fe95848711) we are currently only support IPv4 NodeID.
 
 ## Example configuration
 

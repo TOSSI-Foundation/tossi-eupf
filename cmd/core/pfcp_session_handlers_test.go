@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edgecomllc/eupf/cmd/config"
-	"github.com/edgecomllc/eupf/cmd/core/service"
-	"github.com/edgecomllc/eupf/cmd/ebpf"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/config"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/core/service"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/ebpf"
 	"github.com/rs/zerolog/log"
 
 	"github.com/wmnsk/go-pfcp/ie"

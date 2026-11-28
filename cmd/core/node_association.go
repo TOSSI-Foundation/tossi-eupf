@@ -7,7 +7,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/edgecomllc/eupf/cmd/config"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/config"
 )
 
 type NodeAssociation struct {

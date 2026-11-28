@@ -4,7 +4,7 @@ import (
 	"log"
 
 	// TossiCore log lines from the first one: logline's init runs before this package's init, which logs
-	_ "github.com/edgecomllc/eupf/cmd/logline"
+	_ "github.com/TOSSI-Foundation/tossi-eupf/cmd/logline"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/spf13/pflag"

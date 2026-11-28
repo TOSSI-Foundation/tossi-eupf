@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/cilium/ebpf/ringbuf"
-	"github.com/edgecomllc/eupf/cmd/ebpf"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/ebpf"
 	"github.com/rs/zerolog/log"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"

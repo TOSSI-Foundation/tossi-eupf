@@ -3,12 +3,12 @@ package rest
 import (
 	"net/http"
 
-	"github.com/edgecomllc/eupf/cmd/config"
-	"github.com/edgecomllc/eupf/cmd/core"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/config"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/core"
 
-	_ "github.com/edgecomllc/eupf/cmd/docs"
-	"github.com/edgecomllc/eupf/cmd/ebpf"
-	"github.com/edgecomllc/eupf/cmd/logline"
+	_ "github.com/TOSSI-Foundation/tossi-eupf/cmd/docs"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/ebpf"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/logline"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"

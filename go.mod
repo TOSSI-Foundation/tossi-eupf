@@ -1,4 +1,4 @@
-module github.com/edgecomllc/eupf
+module github.com/TOSSI-Foundation/tossi-eupf
 
 go 1.26.0
 

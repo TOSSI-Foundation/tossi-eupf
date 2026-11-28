@@ -1,7 +1,7 @@
 package rest
 
 import (
-	"github.com/edgecomllc/eupf/cmd/core"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/core"
 	"github.com/gin-gonic/gin"
 	"net"
 	"net/http"

@@ -2,8 +2,8 @@ package rest
 
 import (
 	"fmt"
-	"github.com/edgecomllc/eupf/cmd/config"
-	"github.com/edgecomllc/eupf/cmd/core"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/config"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/core"
 	"github.com/gin-gonic/gin"
 	"net/http"
 )

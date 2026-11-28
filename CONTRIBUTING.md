@@ -33,7 +33,7 @@ We welcome many different types of contributions including:
 * Documentation
 * Testing
 
-Almost everything happens through a GitHub pull request. Please see also [discussions](https://github.com/edgecomllc/eupf/discussions). 
+Almost everything happens through a GitHub pull request. Please see also [discussions](https://github.com/TOSSI-Foundation/tossi-eupf/discussions). 
 
 <!--
 ## Find an Issue
@@ -111,5 +111,5 @@ before you submit your code:
 - [x]  Impacted code has new or updated tests
 - [x]  Documentation created/updated
 - [x]  All tests succeed when run by the CI build on a pull request before it is merged
-- [x]  PR name and merge commit message are satisfy [Conventional Commits specification](https://www.conventionalcommits.org/) in order to keep [Release Notes](https://github.com/edgecomllc/eupf/releases) and main branch history clean
+- [x]  PR name and merge commit message are satisfy [Conventional Commits specification](https://www.conventionalcommits.org/) in order to keep [Release Notes](https://github.com/TOSSI-Foundation/tossi-eupf/releases) and main branch history clean
 

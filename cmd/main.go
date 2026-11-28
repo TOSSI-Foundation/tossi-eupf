@@ -8,17 +8,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/edgecomllc/eupf/cmd/core/service"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/core/service"
 
-	"github.com/edgecomllc/eupf/cmd/api/rest"
-	"github.com/edgecomllc/eupf/cmd/server"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/api/rest"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/server"
 
-	"github.com/edgecomllc/eupf/cmd/core"
-	"github.com/edgecomllc/eupf/cmd/ebpf"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/core"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/ebpf"
 
 	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"github.com/cilium/ebpf/link"
-	"github.com/edgecomllc/eupf/cmd/config"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/config"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )

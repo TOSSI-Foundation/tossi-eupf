@@ -5,7 +5,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/edgecomllc/eupf/cmd/config"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/config"
 	"github.com/rs/zerolog/log"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"

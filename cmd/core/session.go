@@ -4,7 +4,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/edgecomllc/eupf/cmd/ebpf"
+	"github.com/TOSSI-Foundation/tossi-eupf/cmd/ebpf"
 )
 
 type Session struct {

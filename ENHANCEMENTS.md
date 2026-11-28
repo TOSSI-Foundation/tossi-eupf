@@ -5,14 +5,14 @@ SPDX-License-Identifier: Apache-2.0
 
 # eUPF-enhanced - enhancement log
 
-This fork adds missing UPF features to **[edgecomllc/eupf](https://github.com/edgecomllc/eupf)**,
+This fork adds missing UPF features to **[edgecomllc/eupf](https://github.com/TOSSI-Foundation/tossi-eupf)**,
 bringing it closer to a full TS 29.244 UPF (the gaps versus the BESS UPF /
 OAI-UPF). **Single-branch model:** all enhancements land directly on `main` (one commit per
 feature) - no per-feature branches. Each feature is built, deployed on a **live 5G core (RKE2)
 cluster**, and verified end-to-end before its commit.
 
 - **Forked from:** `edgecomllc/eupf` @ `241af93`
-- **Upstream remote:** `upstream` → github.com/edgecomllc/eupf
+- **Upstream remote:** `upstream` → github.com/TOSSI-Foundation/tossi-eupf
 - **This fork:** `origin` → github.com/TOSSI-Foundation/eUPF
 - **Author:** TOSSI Foundation
 
