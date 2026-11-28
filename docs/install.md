@@ -1,8 +1,8 @@
 # How to install and run eUPF
 The easyest way to install eUPF is to use helm charts for one of the supported opensource 5G core projects in your own kubernetes cluster.
-Alternatively, eUPF could be deployed with docker-compose (with free5gc or OpenAirInterface configs is ready at the moment).
+Alternatively, eUPF could be deployed with docker-compose (OpenAirInterface configs are ready).
 
-We have prepared templates to deploy with two opensource environments: **open5gs** and **free5gc**, for you to choose.
+We have prepared templates to deploy with the open-source **open5gs** environment.
 
 [UERANSIM](https://github.com/aligungr/UERANSIM) project is used for emulating radio endpoint, so you'll be able to check end-to-end connectivity
 
@@ -117,7 +117,7 @@ docker-compose up -d
 
 ## Examples in docker-compose
 
-See docker-compose deployment examples with **open5gs**, **free5gc** and **OpenAirInterface** in [the Deployment examples table](./deployments/README.md#docker-compose-deployments).
+See docker-compose deployment examples with **open5gs** and **OpenAirInterface** in [the Deployment examples table](./deployments/README.md#docker-compose-deployments).
 
 # Deploy with Kubernetes
 
@@ -129,7 +129,7 @@ See docker-compose deployment examples with **open5gs**, **free5gc** and **OpenA
 - [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) installed, or <br>
   create CustomResource ServiceMonitor as a minimum: <br>
   ```kubectl apply -f https://github.com/prometheus-community/helm-charts/raw/main/charts/kube-prometheus-stack/crds/crd-servicemonitors.yaml```
-<!-- - deployed 5g core (open5gs or free5gc) -->
+<!-- - deployed 5g core (open5gs) -->
 
 In our environments, we use one node K8s cluster deployed by means of [kubespray](https://github.com/kubernetes-sigs/kubespray). <!-- You can see configuration examples in this [repo](https://github.com/edgecomllc/ansible) -private -->
 <details><summary>With additional file inventory/mycluster/group_vars/kube_node.yaml</summary>
@@ -167,7 +167,7 @@ As a proof-of-concept, simple route utility is provided. The utility reads activ
 
 ## Examples
 
-See kubernetes deployment examples with **open5gs** and **free5gc** [here](./deployments/README.md).
+See kubernetes deployment examples with **open5gs** [here](./deployments/README.md).
 
 # Test scenarios
 
@@ -185,14 +185,6 @@ UE can send packet to internet and get response
    ```powershell
    export NS_NAME=open5gs
    export UE_POD_NAME=$(kubectl get pods -l "app.kubernetes.io/name=ueransim-gnb,app.kubernetes.io/component=ues" --output=jsonpath="{.items..metadata.name}" -n ${NS_NAME})
-   kubectl exec -n ${NS_NAME} --stdin --tty ${UE_POD_NAME} -- /bin/bash
-   ```
-
-   for free5gc:
-
-   ```powershell
-   export NS_NAME=free5gc
-   export UE_POD_NAME=$(kubectl get pods -l "app=ueransim,component=ue" --output=jsonpath="{.items..metadata.name}" -n ${NS_NAME})
    kubectl exec -n ${NS_NAME} --stdin --tty ${UE_POD_NAME} -- /bin/bash
    ```
 
@@ -353,66 +345,6 @@ Session Modification Request:
 2023/04/17 16:11:50 EBPF: Update FAR: i=2, farInfo={Action:2 OuterHeaderCreation:1 Teid:2 RemoteIP:3962725386}
 2023/04/17 16:11:50 Updating downlink PDR: 2, {PdrInfo:{OuterHeaderRemoval:0 FarId:2} Teid:0 Ipv4:10.1.0.1}
 2023/04/17 16:11:50 EBPF: Update PDR Downlink: ipv4=10.1.0.1, pdrInfo={OuterHeaderRemoval:0 FarId:2}
-Stream closed EOF for free5gc/edgecomllc-eupf-universal-chart-d4b54d4b7-t2hr6 (app)
-```
-
-</p>
-</details>
-
-<details><summary>SMF free5gc successfull connection log (stdout)</summary>
-<p>
-
-```ruby
-2023-04-17T16:11:13Z [INFO][SMF][CFG] SMF config version [1.0.2]
-2023-04-17T16:11:13Z [INFO][SMF][CFG] UE-Routing config version [1.0.1]
-2023-04-17T16:11:13Z [INFO][SMF][Init] SMF Log level is set to [info] level
-2023-04-17T16:11:13Z [INFO][LIB][NAS] set log level : info
-2023-04-17T16:11:13Z [INFO][LIB][NAS] set report call : false
-2023-04-17T16:11:13Z [INFO][LIB][NGAP] set log level : info
-2023-04-17T16:11:13Z [INFO][LIB][NGAP] set report call : false
-2023-04-17T16:11:13Z [INFO][LIB][Aper] set log level : info
-2023-04-17T16:11:13Z [INFO][LIB][Aper] set report call : false
-2023-04-17T16:11:13Z [INFO][LIB][PFCP] set log level : info
-2023-04-17T16:11:13Z [INFO][LIB][PFCP] set report call : false
-2023-04-17T16:11:13Z [INFO][SMF][App] smf
-2023-04-17T16:11:13Z [INFO][SMF][App] SMF version:
-    free5GC version: v3.2.1
-    build time:      2023-03-13T18:13:22Z
-    commit hash:     de70bf6c
-    commit time:     2022-06-28T04:52:40Z
-    go version:      go1.14.4 linux/amd64
-2023-04-17T16:11:13Z [INFO][SMF][CTX] smfconfig Info: Version[1.0.2] Description[SMF initial local configuration]
-2023-04-17T16:11:13Z [INFO][SMF][CTX] Endpoints: [10.100.50.233]
-2023-04-17T16:11:13Z [INFO][SMF][Init] Server started
-2023-04-17T16:11:13Z [INFO][SMF][Init] SMF Registration to NRF {4892acc3-b6b3-418f-b791-f2b300277fe9 SMF REGISTERED 0 0xc00024f480 0xc00024f4c0 [] []   [free5gc-free5gc-smf-service] [] <nil> [] [] <nil> 0 0 0 area1 <nil> <nil> <nil> <nil> 0xc00002ee40 <nil> <nil> <nil> <nil> <nil> map[] <nil> false 0xc00024f300 false false []}
-2023-04-17T16:11:13Z [INFO][SMF][PFCP] Listen on 10.100.50.244:8805
-2023-04-17T16:11:13Z [INFO][SMF][App] Sending PFCP Association Request to UPF[10.100.50.241]
-2023-04-17T16:11:13Z [INFO][LIB][PFCP] Remove Request Transaction [1]
-2023-04-17T16:11:13Z [INFO][SMF][App] Received PFCP Association Setup Accepted Response from UPF[10.100.50.241]
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] Receive Create SM Context Request
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] In HandlePDUSessionSMContextCreate
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] Send NF Discovery Serving UDM Successfully
-2023-04-17T16:11:50Z [INFO][SMF][CTX] Allocated UE IP address: 10.1.0.1
-2023-04-17T16:11:50Z [INFO][SMF][CTX] Selected UPF: UPF
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] UE[imsi-208930000000003] PDUSessionID[1] IP[10.1.0.1]
-2023-04-17T16:11:50Z [INFO][SMF][GSM] In HandlePDUSessionEstablishmentRequest
-2023-04-17T16:11:50Z [INFO][NAS][Convert] ProtocolOrContainerList:  [0xc0004aaa80 0xc0004aaac0]
-2023-04-17T16:11:50Z [INFO][SMF][GSM] Protocol Configuration Options
-2023-04-17T16:11:50Z [INFO][SMF][GSM] &{[0xc0004aaa80 0xc0004aaac0]}
-2023-04-17T16:11:50Z [INFO][SMF][GSM] Didn't Implement container type IPAddressAllocationViaNASSignallingUL
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] PCF Selection for SMContext SUPI[imsi-208930000000003] PDUSessionID[1]
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] SUPI[imsi-208930000000003] has no pre-config route
-2023-04-17T16:11:50Z [INFO][SMF][Consumer] SendNFDiscoveryServingAMF ok
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] Sending PFCP Session Establishment Request
-2023-04-17T16:11:50Z [INFO][SMF][GIN] | 201 |   10.233.78.130 | POST    | /nsmf-pdusession/v1/sm-contexts |
-2023-04-17T16:11:50Z [INFO][LIB][PFCP] Remove Request Transaction [2]
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] Received PFCP Session Establishment Accepted Response
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] Receive Update SM Context Request
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] In HandlePDUSessionSMContextUpdate
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] Sending PFCP Session Modification Request to AN UPF
-2023-04-17T16:11:50Z [INFO][LIB][PFCP] Remove Request Transaction [3]
-2023-04-17T16:11:50Z [INFO][SMF][PduSess] Received PFCP Session Modification Accepted Response from AN UPF
-2023-04-17T16:11:50Z [INFO][SMF][GIN] | 200 |   10.233.78.130 | POST    | /nsmf-pdusession/v1/sm-contexts/urn:uuid:6dffeab5-0861-490d-8cb0-f5528e8e21a9/modify |
 ```
 
 </p>
@@ -456,7 +388,6 @@ UERANSIM v3.2.6
 [2023-04-25 14:36:48.447] [nas] [debug] PDU Session Establishment Accept received
 [2023-04-25 14:36:48.447] [nas] [info] PDU Session establishment is successful PSI[1]
 [2023-04-25 14:36:48.478] [app] [info] Connection setup for PDU session[1] is successful, TUN interface[uesimtun0, 10.1.0.1] is up.
-Stream closed EOF for free5gc/ueransim-ue-7f76db59c9-c4ltw (ue)
 ```
 
 </p>
@@ -468,8 +399,6 @@ Stream closed EOF for free5gc/ueransim-ue-7f76db59c9-c4ltw (ue)
 Open UE pod's shell. `kubectl exec -n ${NS_NAME} --stdin --tty ${UE_POD_NAME} -- /bin/bash`
 
 - Command for open5gs openverso: `nr-cli imsi-999700000000001 -e status`
-
-- Command for free5gc towards5gs: `./nr-cli imsi-208930000000003 -e status`
 
 ```ruby
 <<K9s-Shell>> Pod: open5gs/ueransim-ueransim-gnb-ues-5b9d9c577b-zwb6d | Container: ues
@@ -545,8 +474,6 @@ root@ueransim-ue-7f76db59c9-c4ltw:/ueransim/build#
 Then you can try to reconnect:
 
 - Command for open5gs openverso: `nr-cli imsi-999700000000001 -e "deregister normal"`
-
-- Command for free5gc towards5gs: `./nr-cli imsi-208930000000003 -e "deregister normal"`
 
 UE will send Initial Registration after 10 seconds.
 

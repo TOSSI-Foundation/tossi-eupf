@@ -12,7 +12,7 @@
 
 eUPF is the opensource User Plane Function (UPF) project for using inside or "outside" of any 3GPP 5G core. The goal of the project is to provide high-observability and easily-deployed software for a various cases like multi-access edge computing (MEC) and local traffic breakout. eUPF is built with eBPF to provide high observability and performance.
 
- The eUPF has been tested with three different 5G cores: Free5GC, Open5GS and OpenAirInterface. The OpenAirInterface gNB was also used during testing.
+ The eUPF has been tested with two 5G cores: Open5GS and OpenAirInterface. The OpenAirInterface gNB was also used during testing.
 
 ## What is 5G core and CUPS
 
@@ -139,7 +139,6 @@ eUPF supports sending GTP Echo requests towards neighbour GTP nodes. Every neigh
 - [x]  I-UPF/A-UPF ULCL/Branching (N9 interface)
 
 #### Management plane
-- [x]  Free5gc compatibility
 - [x]  Open5gs compatibility
 - [x]  Integration with Prometheus for exporting PFCP and data plane-level metrics
 - [ ]  Monitoring/Debugging capabilities using tcpdump and cli

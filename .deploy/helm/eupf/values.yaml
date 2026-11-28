@@ -270,7 +270,7 @@ extraDeploy: []
   #   kind: NetworkAttachmentDefinition
   #   metadata:
   #     name: n3network-upf
-  #     namespace: free5gc
+  #     namespace: tossi-core
   #   spec:
   #     config: |
   #       {

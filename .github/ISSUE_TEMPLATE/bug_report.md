@@ -28,7 +28,7 @@ If applicable, add logs to help explain your problem.
 
 **Environment (please complete the following information):**
  - OS: [e.g. iOS]
- - 5GC kind and version [e.g. free5gc, open5gs]
+ - 5GC kind and version [e.g. TossiCore, open5gs]
  - UPF version [e.g. v0.3.1]
 
 **Additional context**
