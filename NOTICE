@@ -4,9 +4,9 @@ Copyright 2026 TOSSI Foundation
 This product is derived from eUPF by Edgecom LLC (https://github.com/edgecomllc/eupf),
 Copyright 2023-2025 Edgecom LLC, licensed under the Apache License, Version 2.0 (LICENSE).
 
-Modified by the TOSSI Foundation, 2026. Files with
-substantial changes carry the TOSSI Foundation copyright
-lines below the original ones; every change is recorded in the git history.
+Modified by the TOSSI Foundation, 2026. Upstream files keep their original notices,
+including files the TOSSI Foundation changed; files written by the TOSSI Foundation carry
+its copyright line. Every change is recorded in the git history.
 
 Note on eBPF: the programs in cmd/ebpf/xdp/ declare the kernel licence string "GPL"
 (needed for GPL-only BPF helpers) while their source headers say Apache-2.0. This is
