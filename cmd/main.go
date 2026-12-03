@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2023-2025 Edgecom LLC
+// SPDX-FileCopyrightText: 2026 coRAN LABS Private Limited
+// SPDX-FileCopyrightText: 2026 TOSSI Foundation
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (

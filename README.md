@@ -1,3 +1,8 @@
+<!-- SPDX-FileCopyrightText: 2023-2025 Edgecom LLC -->
+<!-- SPDX-FileCopyrightText: 2026 coRAN LABS Private Limited -->
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # eUPF - TOSSI Core eBPF/XDP UPF with URR usage metering
 
 The **eBPF/XDP** User Plane Function of TOSSI Core, extended with **URR (Usage
