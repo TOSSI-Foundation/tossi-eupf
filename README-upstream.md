@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2023-2025 Edgecom LLC
+SPDX-License-Identifier: Apache-2.0
+-->
+
+> This is the original README of **eUPF** by Edgecom LLC (https://github.com/edgecomllc/eupf),
+> kept unchanged for reference. For TOSSI Core, see [README.md](README.md).
+
 # eUPF
 
 <div align="center">

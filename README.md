@@ -99,7 +99,7 @@ Drive downlink traffic through a UE: usage climbs → crosses the threshold → 
 
 ## Credits
 
-Based on **eUPF** by Edgecom LLC, https://github.com/TOSSI-Foundation/tossi-eupf (Apache-2.0). The
+Based on **eUPF** by Edgecom LLC, https://github.com/edgecomllc/eupf (Apache-2.0). The
 upstream README is kept as [`README-upstream.md`](README-upstream.md) and the upstream
 copyright notices and license are retained.
 

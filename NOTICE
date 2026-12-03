@@ -1,0 +1,18 @@
+TOSSI Core eUPF
+Copyright 2026 coRAN LABS Private Limited
+Copyright 2026 TOSSI Foundation
+
+This product is derived from eUPF by Edgecom LLC (https://github.com/edgecomllc/eupf),
+Copyright 2023-2025 Edgecom LLC, licensed under the Apache License, Version 2.0 (LICENSE).
+
+Modified by coRAN LABS Private Limited and the TOSSI Foundation, 2026. Files with
+substantial changes carry the coRAN LABS Private Limited and TOSSI Foundation copyright
+lines below the original ones; every change is recorded in the git history.
+
+Note on eBPF: the programs in cmd/ebpf/xdp/ declare the kernel licence string "GPL"
+(needed for GPL-only BPF helpers) while their source headers say Apache-2.0. This is
+inherited from upstream and is being raised with Edgecom.
+
+TOSSI Core is not affiliated with or endorsed by the Linux Foundation, the Open
+Networking Foundation, the Aether project, Intel, Canonical, free5GC or Edgecom.
+Their names are used only to say where the code comes from.
