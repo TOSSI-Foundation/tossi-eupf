@@ -263,13 +263,13 @@ This project is licensed under the [Apache-2.0 Creative Commons License](https:/
 
 ---
 
-[release]: https://github.com/TOSSI-Foundation/tossi-eupf/releases
+[release]: https://github.com/edgecomllc/eupf/releases
 [release-img]: https://img.shields.io/github/release/edgecomllc/eupf.svg?logo=github
-[build]: https://github.com/TOSSI-Foundation/tossi-eupf/actions/workflows/build.yml
-[build-img]: https://github.com/TOSSI-Foundation/tossi-eupf/actions/workflows/build.yml/badge.svg
-[test]: https://github.com/TOSSI-Foundation/tossi-eupf/actions/workflows/test.yml
-[test-img]: https://github.com/TOSSI-Foundation/tossi-eupf/actions/workflows/test.yml/badge.svg
-[security-test]: https://github.com/TOSSI-Foundation/tossi-eupf/actions/workflows/trivy.yml
-[security-test-img]: https://github.com/TOSSI-Foundation/tossi-eupf/actions/workflows/trivy.yml/badge.svg
-[license]: https://github.com/TOSSI-Foundation/tossi-eupf/blob/main/LICENSE
+[build]: https://github.com/edgecomllc/eupf/actions/workflows/build.yml
+[build-img]: https://github.com/edgecomllc/eupf/actions/workflows/build.yml/badge.svg
+[test]: https://github.com/edgecomllc/eupf/actions/workflows/test.yml
+[test-img]: https://github.com/edgecomllc/eupf/actions/workflows/test.yml/badge.svg
+[security-test]: https://github.com/edgecomllc/eupf/actions/workflows/trivy.yml
+[security-test-img]: https://github.com/edgecomllc/eupf/actions/workflows/trivy.yml/badge.svg
+[license]: https://github.com/edgecomllc/eupf/blob/main/LICENSE
 [license-img]: https://img.shields.io/badge/License-Apache%202.0-blue.svg

@@ -51,7 +51,7 @@ We will add two services `edgecom-upf` and `edgecom-nat` with a dedicated networ
 
     **Don't start it.**
 
-2. Copy content of folder `edgecomllc/eupf/docs/deployments/oai-nfapi-sim-compose` from https://github.com/TOSSI-Foundation/tossi-eupf repository to your `openairinterface5g/ci-scripts/yaml_files/5g_l2sim_tdd`
+2. Copy content of folder `edgecomllc/eupf/docs/deployments/oai-nfapi-sim-compose` from https://github.com/edgecomllc/eupf repository to your `openairinterface5g/ci-scripts/yaml_files/5g_l2sim_tdd`
 
     📝 There is `docker-compose.override.yml` file which should happen to be in the same folder with `docker-compose.yml`. Check it before continue.
 3. Start containers in the following order:
