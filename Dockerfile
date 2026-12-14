@@ -3,8 +3,12 @@ FROM golang:1.27.1-bookworm@sha256:648f440f42a0958804efb24df176f806f9d353b41f1c0
 WORKDIR /app
 
 # Install dependencies for ebpf compilation
+# clang -target bpf searches /usr/include only: on amd64 gcc-multilib fills it; on arm64 (the DGX Spark, 12-14) the CPU's
+# own folder's asm, sys, bits and gnu headers are linked there
 RUN apt update \
-    && apt install --no-install-recommends -y clang llvm gcc-multilib libbpf-dev \
+    && case "$(dpkg --print-architecture)" in amd64) extra=gcc-multilib ;; *) extra=linux-libc-dev ;; esac \
+    && apt install --no-install-recommends -y clang llvm libbpf-dev $extra \
+    && for d in asm sys bits gnu; do [ -e "/usr/include/$d" ] || ln -s "/usr/include/$(uname -m)-linux-gnu/$d" "/usr/include/$d"; done \
     && rm -rf /var/lib/apt/lists/*
 
 RUN go install github.com/swaggo/swag/cmd/swag@v1.8.12
